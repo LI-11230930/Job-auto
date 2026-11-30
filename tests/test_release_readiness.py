@@ -293,7 +293,7 @@ def test_daily_cycle_with_sync_relay_and_ui_assets(
 
     # Verify Calendar Month View + Relay buttons exist in workbench UI & JS compiles cleanly
     app = create_review_app(db_path=tmp_path / "data" / "job_agent.db", output_root=tmp_path / "output")
-    review_html = TestClient(app).get("/review").text
+    review_html = TestClient(app).get("/legacy").text
     for marker in (
         "btnToggleCalendar",
         "renderCalendarMonthView",

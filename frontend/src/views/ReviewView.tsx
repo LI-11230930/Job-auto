@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Check,
+  Clock,
+  X,
+  ExternalLink,
+  ShieldCheck,
+  ShieldAlert,
+  Copy,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { api, type PackageSummary } from '../lib/api'
+import { cn, formatChannelLabel, formatDecisionLabel } from '../lib/utils'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { CompanyAvatar } from '../components/ui/CompanyAvatar'
+import { Kbd } from '../components/ui/Kbd'
+import { PdfCanvasViewer } from '../components/ui/PdfCanvasViewer'
+import { ScoreRing } from '../components/ui/ScoreRing'
+import { SegmentedControl } from '../components/ui/SegmentedControl'
+
+interface ReviewViewProps {
+  onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
+  onCountsChange?: () => void
+  refreshSignal?: number
+}
+
+export function ReviewView({ onToast, onCountsChange, refreshSignal = 0 }: ReviewViewProps) {
+  const [packages, setPackages] = useState<PackageSummary[]>([])
+  const [campusCount, setCampusCount] = useState(0)
+  const [internCount, setInternCount] = useState(0)
+  const [filterActive, setFilterActive] = useState(false)
+  const [ignoreFilter, setIgnoreFilter] = useState(false)
+
+  const [jobType, setJobType] = useState<'all' | '校招' | '实习'>('all')
+  const [decision, setDecision] = useState<'all' | 'pending' | 'approve' | 'later' | 'reject'>('all')
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [detail, setDetail] = useState<PackageSummary | null>(null)
+  const [lensTab, setLensTab] = useState<'highlights' | 'jd' | 'qa'>('highlights')
+  const [loading, setLoading] = useState(true)
+  const [deciding, setDeciding] = useState(false)
+  const [verifyingCompany, setVerifyingCompany] = useState(false)
+
+  const loadList = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await api.fetchPackages({
+        decision,
+        job_type: jobType,
+        ignore_global_filter: ignoreFilter,
+      })
+      setPackages(res.packages)
+      setCampusCount(res.campus_count)
+      setInternCount(res.intern_count)
+      setFilterActive(res.global_filter_active)
+      setSelectedId((prev) => {
+        if (prev && res.packages.some((p) => p.package_id === prev)) return prev
+        return res.packages[0]?.package_id ?? null
+      })
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载投递包失败', 'error')
+    } finally {
+      setLoading(false)
+    }
+  }, [decision, jobType, ignoreFilter, onToast])
+
+  useEffect(() => {
+    void loadList()
+  }, [loadList, refreshSignal])
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null)
+      return
+    }
+    let cancelled = false
+    api
+      .fetchPackageDetail(selectedId)
+      .then((d) => {
+        if (!cancelled) setDetail(d)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDetail(packages.find((p) => p.package_id === selectedId) ?? null)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedId, packages])
+
+  const activePkg = useMemo(
+    () => detail ?? packages.find((p) => p.package_id === selectedId) ?? null,
+    [detail, packages, selectedId],
+  )
+
+  const handleDecide = useCallback(
+    async (act: 'approve' | 'reject' | 'later') => {
+      if (!activePkg || deciding) return
+      setDeciding(true)
+      try {
+        await api.submitDecision(activePkg.package_id, act)
+        const label = act === 'approve' ? '已加入投递队列' : act === 'later' ? '已标记稍后查看' : '已跳过该岗位'
+        onToast(`${activePkg.company} · ${label}`, act === 'approve' ? 'ok' : 'info')
+        await loadList()
+        onCountsChange?.()
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '提交审核失败', 'error')
+      } finally {
+        setDeciding(false)
+      }
+    },
+    [activePkg, deciding, loadList, onCountsChange, onToast],
+  )
+
+  const handleVerifyCompany = useCallback(async () => {
+    if (!activePkg || verifyingCompany) return
+    setVerifyingCompany(true)
+    try {
+      const res = await api.verifyCompany(activePkg.company, true)
+      setDetail((prev) => (prev ? { ...prev, company_check: res.company_check } : prev))
+      onToast(`已完成「${activePkg.company}」企业背调`, 'ok')
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '企业背调失败', 'error')
+    } finally {
+      setVerifyingCompany(false)
+    }
+  }, [activePkg, verifyingCompany, onToast])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) {
+        return
+      }
+      if (e.key === 'j' || e.key === 'ArrowRight') {
+        if (!packages.length) return
+        e.preventDefault()
+        const idx = packages.findIndex((p) => p.package_id === selectedId)
+        const next = packages[(idx + 1) % packages.length]
+        if (next) setSelectedId(next.package_id)
+      } else if (e.key === 'k' || e.key === 'ArrowLeft') {
+        if (!packages.length) return
+        e.preventDefault()
+        const idx = packages.findIndex((p) => p.package_id === selectedId)
+        const prev = packages[(idx - 1 + packages.length) % packages.length]
+        if (prev) setSelectedId(prev.package_id)
+      } else if (e.key === 'a') {
+        e.preventDefault()
+        void handleDecide('approve')
+      } else if (e.key === 'l') {
+        e.preventDefault()
+        void handleDecide('later')
+      } else if (e.key === 'r') {
+        e.preventDefault()
+        void handleDecide('reject')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [packages, selectedId, handleDecide])
+
+  const copyText = (txt: string, label: string) => {
+    if (!txt) return
+    void navigator.clipboard.writeText(txt)
+    onToast(`已复制${label}`, 'ok')
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3.5 overflow-hidden">
+      {/* Main Curated Lightbox Stage: Floating A4 Canvas + Transparent AI Lens */}
+      <div className="reveal-block grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-[1fr_420px]">
+        {/* Left: Curated A4 PDF Lightbox */}
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          {!activePkg ? (
+            <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--text-muted)]">
+              {loading ? '正在加载定制简历灯箱...' : '当前筛选下暂无待审投递包'}
+            </div>
+          ) : (
+            <PdfCanvasViewer
+              url={`/api/packages/${activePkg.package_id}/pdf`}
+              downloadUrl={`/api/packages/${activePkg.package_id}/pdf?download=1`}
+              title="A4 单页定制简历 · 灯箱原稿"
+            />
+          )}
+        </div>
+
+        {/* Right: Transparent AI Match Lens */}
+        <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          {/* Compact Filter Ribbon */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2.5">
+            <SegmentedControl
+              value={jobType}
+              onChange={setJobType}
+              size="xs"
+              options={[
+                { value: 'all', label: '全部', count: campusCount + internCount },
+                { value: '校招', label: '校招', count: campusCount },
+                { value: '实习', label: '实习', count: internCount },
+              ]}
+            />
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['all', '全部'],
+                  ['pending', '待审'],
+                  ['approve', '通过'],
+                  ['later', '暂缓'],
+                  ['reject', '跳过'],
+                ] as const
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setDecision(val)}
+                  className={cn(
+                    'rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer',
+                    decision === val
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  {lbl}
+                </button>
+              ))}
+              {filterActive && (
+                <button
+                  type="button"
+                  onClick={() => setIgnoreFilter((v) => !v)}
+                  title={ignoreFilter ? '恢复全局筛选' : '暂时绕过全局筛选'}
+                  className={cn(
+                    'ml-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] cursor-pointer',
+                    ignoreFilter
+                      ? 'border-[var(--amber)]/35 bg-[var(--amber-soft)] text-[var(--amber)]'
+                      : 'border-[var(--border-subtle)] text-[var(--text-muted)]',
+                  )}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!activePkg ? (
+            <div className="flex flex-1 items-center justify-center p-6 text-[13px] text-[var(--text-muted)]">
+              请选择下方胶片卡片查看 AI 匹配剖析
+            </div>
+          ) : (
+            <div className="flex flex-1 min-h-0 flex-col overflow-y-auto p-4 space-y-3.5">
+              {/* Company Lockup & Score Ring */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <CompanyAvatar name={activePkg.company} logoUrl={activePkg.company_logo_url} size="lg" />
+                  <div className="min-w-0">
+                    <h2 className="truncate text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
+                      {activePkg.company}
+                    </h2>
+                    <div className="truncate text-[12.5px] text-[var(--text-secondary)]">{activePkg.title}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge tone="signal">{activePkg.job_type}</Badge>
+                      <Badge tone="neutral">{formatChannelLabel(activePkg.apply_channel)}</Badge>
+                      {activePkg.cities?.[0] && <Badge tone="neutral">{activePkg.cities.slice(0, 2).join('/')}</Badge>}
+                      {activePkg.url && (
+                        <a
+                          href={activePkg.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 text-[11px] text-[var(--accent)] hover:underline"
+                        >
+                          原页 <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <ScoreRing score={activePkg.score} size={48} strokeWidth={3.6} />
+              </div>
+
+              {/* Company Verification Strip */}
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-2 text-[11.5px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  {activePkg.company_check?.risk_level === 'severe' ? (
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--rose)]" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--emerald)]" />
+                  )}
+                  <span className="truncate text-[var(--text-secondary)]">
+                    {activePkg.company_check?.risk_summary || '尚未运行企业背调，点击右侧即时核验'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={verifyingCompany}
+                  onClick={() => void handleVerifyCompany()}
+                  className="shrink-0 font-medium text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  {verifyingCompany ? '核验中' : '立即核验'}
+                </button>
+              </div>
+
+              {/* Lens Sub-Tabs */}
+              <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2.5">
+                {(
+                  [
+                    ['highlights', 'AI 剖析'],
+                    ['jd', '完整 JD'],
+                    ['qa', '网申 QA'],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setLensTab(k)}
+                    className={cn(
+                      'rounded-full px-3 py-1 text-[11.5px] font-medium cursor-pointer border',
+                      lensTab === k
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]',
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <span className="ml-auto font-mono-num text-[11px] text-[var(--text-muted)]">
+                  {activePkg.factcheck_status === 'pass' ? '事实核验通过' : activePkg.factcheck_status}
+                </span>
+              </div>
+
+              {/* Lens Body */}
+              {lensTab === 'highlights' && (
+                <div className="space-y-2.5">
+                  {(activePkg.reasons ?? []).map((r, i) => {
+                    const obj = typeof r === 'string' ? { dimension: '匹配维度', evidence: r, score: 20 } : r
+                    const pts = Number(obj.score ?? 20)
+                    return (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[12px]">
+                          <span className="font-medium text-[var(--text-primary)]">{obj.dimension || '匹配解析'}</span>
+                          <span className="font-mono-num font-semibold text-[var(--emerald)]">+{pts}</span>
+                        </div>
+                        <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">{obj.evidence}</p>
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg-surface-3)]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--emerald)]"
+                            style={{ width: `${Math.min(100, Math.max(15, pts * 3))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {(activePkg.gaps ?? []).length > 0 && (
+                    <div className="rounded-xl border border-[var(--amber)]/25 bg-[var(--amber-soft)] p-3 text-[12px] text-[var(--amber)]">
+                      <div className="font-semibold mb-1">需注意差距</div>
+                      {activePkg.gaps.map((g, idx) => (
+                        <div key={idx}>• {g}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {lensTab === 'jd' && (
+                <div className="whitespace-pre-wrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  {activePkg.jd_text || '暂无职位详情原文'}
+                </div>
+              )}
+
+              {lensTab === 'qa' && (
+                <div className="space-y-2.5">
+                  {activePkg.greeting && (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--text-primary)]">
+                        <span>破冰打招呼话术</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText(activePkg.greeting, '打招呼话术')}
+                          className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          <Copy className="h-3 w-3" /> 复制
+                        </button>
+                      </div>
+                      <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">{activePkg.greeting}</p>
+                    </div>
+                  )}
+                  {Object.entries(activePkg.qa ?? {}).map(([q, a]) => (
+                    <div
+                      key={q}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--text-primary)]">
+                        <span>{q}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText(String(a), '网申回答')}
+                          className="shrink-0 text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          复制
+                        </button>
+                      </div>
+                      <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">{String(a)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {/* Bottom Floating Filmstrip Deck + Decision Triggers */}
+      <div
+        className="reveal-block glass-dock flex shrink-0 items-center justify-between gap-4 rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5"
+        style={{ animationDelay: '75ms' }}
+      >
+        <div className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto pb-0.5">
+          {packages.length === 0 ? (
+            <span className="px-2 text-[12px] text-[var(--text-muted)]">暂无可切换的定制投递包</span>
+          ) : (
+            packages.map((pkg) => {
+              const active = pkg.package_id === activePkg?.package_id
+              return (
+                <button
+                  key={pkg.package_id}
+                  type="button"
+                  onClick={() => setSelectedId(pkg.package_id)}
+                  className={cn(
+                    'flex w-[225px] shrink-0 items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left cursor-pointer',
+                    active
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CompanyAvatar name={pkg.company} logoUrl={pkg.company_logo_url} size="xs" />
+                    <div className="min-w-0">
+                      <div className="truncate text-[12px] font-semibold text-[var(--text-primary)]">{pkg.company}</div>
+                      <div className="truncate text-[10.5px] text-[var(--text-muted)]">
+                        {pkg.cities?.[0] || '全国'} · {formatDecisionLabel(pkg.decision)}
+                      </div>
+                    </div>
+                  </div>
+                  <ScoreRing score={pkg.score} size={30} strokeWidth={2.6} />
+                </button>
+              )
+            })
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!activePkg || deciding}
+            onClick={() => void handleDecide('reject')}
+          >
+            <X className="h-3.5 w-3.5 text-[var(--rose)]" />
+            跳过 <Kbd>R</Kbd>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!activePkg || deciding}
+            onClick={() => void handleDecide('later')}
+          >
+            <Clock className="h-3.5 w-3.5 text-[var(--amber)]" />
+            暂缓 <Kbd>L</Kbd>
+          </Button>
+          <Button
+            variant="signal"
+            size="sm"
+            disabled={!activePkg || deciding}
+            onClick={() => void handleDecide('approve')}
+          >
+            <Check className="h-3.5 w-3.5" />
+            通过并入队 <Kbd>A</Kbd>
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

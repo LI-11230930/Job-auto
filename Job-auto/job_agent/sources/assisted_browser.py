@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel, split_cities
 from .html_import import _infer_job_type, extract_jobs_from_snapshot
 
@@ -63,6 +64,11 @@ _NEXT_PAGE_SELECTORS: dict[str, tuple[str, ...]] = {
 _DOM_EXTRACT_JS = """
 (site) => {
   const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+  const pickLogo = (root) => {
+    const img = root.querySelector('img[class*="logo"], .company-logo img, .com-logo img, [class*="company"] img, [class*="corp"] img, img');
+    const s = img?.getAttribute('src') || img?.getAttribute('data-src') || '';
+    return s && !s.startsWith('data:') ? s : '';
+  };
   const rows = [];
   if (site === 'zhipin') {
     document.querySelectorAll('.job-card-wrapper, li.job-card-box').forEach((el) => {
@@ -173,6 +179,8 @@ def normalize_dom_rows(
         city_raw = str(row.get("city") or "").strip()
         url = str(row.get("url") or "").strip()
         salary = str(row.get("salary") or "").strip()
+        logo_raw = str(row.get("logo") or row.get("company_logo_url") or "").strip()
+        company_logo_url = normalize_logo_url(logo_raw, base_url=url)
         apply_channel, apply_target, priority_rank = infer_channel(url, "", site)
         jd_lines = [f"【来源平台】{site}（人工辅助浏览器采集）"]
         if salary:
@@ -195,6 +203,7 @@ def normalize_dom_rows(
                 "apply_target": apply_target,
                 "deadline": "",
                 "industry": "",
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

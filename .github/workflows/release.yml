@@ -25,6 +25,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Build frontend v5 Astrolabe bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
       - name: Lint and run test suite
         run: |
           ruff check Job-auto tests
@@ -39,6 +44,16 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build frontend v5 Astrolabe bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
       - name: Build zero-dependency Python backend executable (PyInstaller)
         run: |
           python -m pip install --upgrade pip
@@ -48,11 +63,6 @@ jobs:
         run: |
           $env:JOB_AUTO_ROOT = "$env:TEMP\job_auto_exe_smoke"
           .\desktop\backend-bin\job-agent-backend\job-agent-backend.exe doctor
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: desktop/package-lock.json
       - name: Install desktop dependencies & package Windows installers
         working-directory: desktop
         env:

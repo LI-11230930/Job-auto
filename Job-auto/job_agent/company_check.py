@@ -10,6 +10,7 @@ import json
 import os
 import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 import httpx
 from dotenv import dotenv_values, load_dotenv
 
+from .company_logo import extract_logo_url_from_html
 from .config import CompanyCheckConfig, UserConfig, get_project_root
 from .db import Database, utc_now_iso
 from .sources.base import canonicalize_company
@@ -820,6 +822,7 @@ def _query_cninfo_listed(
     company_name: str,
     *,
     client_factory: Callable[[], httpx.Client] | None = None,
+    client: httpx.Client | None = None,
 ) -> dict[str, Any] | None:
     """Query CSRC Cninfo public topSearch API to check if company is A-share/BSE listed."""
     clean_name = str(company_name or "").strip()
@@ -833,17 +836,12 @@ def _query_cninfo_listed(
     if comp_canon != clean_name and len(comp_canon) >= 4:
         queries.append(comp_canon)
 
-    def _make_client() -> httpx.Client:
-        if client_factory is not None:
-            return client_factory()
-        return httpx.Client(trust_env=False, timeout=5.0, follow_redirects=True)
-
     has_branch_noise = any(
         b in clean_name for b in ("分公司", "分厂", "办事处", "销售公司", "代理", "服务部")
     )
     rows: list[dict[str, Any]] = []
     try:
-        with _make_client() as client:
+        if client is not None and client_factory is None:
             for q in queries:
                 resp = client.post(CNINFO_SEARCH_URL, data={"keyWord": q, "maxNum": 5})
                 if resp.status_code != 200:
@@ -853,6 +851,21 @@ def _query_cninfo_listed(
                     rows = [r for r in parsed if isinstance(r, dict)]
                     if rows:
                         break
+        else:
+            with (
+                client_factory()
+                if client_factory is not None
+                else httpx.Client(trust_env=False, timeout=5.0, follow_redirects=True)
+            ) as tmp_client:
+                for q in queries:
+                    resp = tmp_client.post(CNINFO_SEARCH_URL, data={"keyWord": q, "maxNum": 5})
+                    if resp.status_code != 200:
+                        continue
+                    parsed = resp.json()
+                    if isinstance(parsed, list) and parsed:
+                        rows = [r for r in parsed if isinstance(r, dict)]
+                        if rows:
+                            break
     except (httpx.HTTPError, ValueError, OSError):
         return None
 
@@ -903,6 +916,7 @@ def run_tier1_enterprise_prescreen(
     *,
     job_context: dict[str, Any] | None = None,
     cninfo_client_factory: Callable[[], httpx.Client] | None = None,
+    cninfo_client: httpx.Client | None = None,
     skip_cninfo_network: bool = False,
 ) -> dict[str, Any] | None:
     """Layer 1 (0 quota): auto-clear verified SOEs, public institutions, giants, or A-share listed firms."""
@@ -942,12 +956,17 @@ def run_tier1_enterprise_prescreen(
             "raw": {"tier": 1, "rule": tag_label},
             "source_tools": "tier1:soe_giant_whitelist",
             "error_message": "",
+            "logo_url": str(ctx.get("company_logo_url") or "").strip(),
             "checked_at": utc_now_iso(),
         }
 
     # 2. CSRC Cninfo public A-share / BSE verification
-    if not skip_cninfo_network or cninfo_client_factory is not None:
-        listed = _query_cninfo_listed(clean_name, client_factory=cninfo_client_factory)
+    if not skip_cninfo_network or cninfo_client_factory is not None or cninfo_client is not None:
+        listed = _query_cninfo_listed(
+            clean_name,
+            client_factory=cninfo_client_factory,
+            client=cninfo_client,
+        )
         if listed is not None:
             return {
                 "company_key": key,
@@ -961,6 +980,7 @@ def run_tier1_enterprise_prescreen(
                 "raw": {"tier": 1, **listed["raw"]},
                 "source_tools": "tier1:cninfo",
                 "error_message": "",
+                "logo_url": str(ctx.get("company_logo_url") or "").strip(),
                 "checked_at": utc_now_iso(),
             }
     return None
@@ -978,29 +998,51 @@ def _extract_own_domain_url(url_str: str) -> str:
     return raw
 
 
+def _probe_company_portal_with_logo(
+    url: str,
+    *,
+    client_factory: Callable[[], httpx.Client] | None = None,
+    client: httpx.Client | None = None,
+) -> tuple[str, str, str]:
+    """Check whether company's own website/portal resolves cleanly and extract logo URL."""
+    from urllib.parse import urljoin
+
+    try:
+        if client is not None and client_factory is None:
+            resp = client.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+        else:
+            with (
+                client_factory()
+                if client_factory is not None
+                else httpx.Client(trust_env=False, timeout=4.0, follow_redirects=True)
+            ) as tmp_client:
+                resp = tmp_client.get(
+                    url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+                )
+        if resp.status_code >= 400:
+            return "dead", f"官网返回HTTP {resp.status_code}", ""
+        title_match = re.search(r"<title[^>]*>(.*?)</title>", resp.text[:4096], re.IGNORECASE | re.DOTALL)
+        title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:40] if title_match else ""
+        if any(bad in title for bad in ("域名出售", "网站已过期", "站点不存在", "404")):
+            return "dead", f"官网异常页面({title})", ""
+        final_url = str(getattr(resp, "url", "") or url)
+        logo_url = extract_logo_url_from_html(resp.text, final_url) or urljoin(final_url, "/favicon.ico")
+        return "alive", title or "官网可访问", logo_url
+    except (httpx.HTTPError, OSError):
+        return "unreachable", "官网连接超时或不可达", ""
+
+
 def _probe_company_portal(
     url: str,
     *,
     client_factory: Callable[[], httpx.Client] | None = None,
+    client: httpx.Client | None = None,
 ) -> tuple[str, str]:
     """Check whether company's own website/portal URL resolves cleanly with valid title."""
-    def _make_client() -> httpx.Client:
-        if client_factory is not None:
-            return client_factory()
-        return httpx.Client(trust_env=False, timeout=4.0, follow_redirects=True)
-
-    try:
-        with _make_client() as client:
-            resp = client.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        if resp.status_code >= 400:
-            return "dead", f"官网返回HTTP {resp.status_code}"
-        title_match = re.search(r"<title[^>]*>(.*?)</title>", resp.text[:4096], re.IGNORECASE | re.DOTALL)
-        title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:40] if title_match else ""
-        if any(bad in title for bad in ("域名出售", "网站已过期", "站点不存在", "404")):
-            return "dead", f"官网异常页面({title})"
-        return "alive", title or "官网可访问"
-    except (httpx.HTTPError, OSError):
-        return "unreachable", "官网连接超时或不可达"
+    status, note, _ = _probe_company_portal_with_logo(
+        url, client_factory=client_factory, client=client
+    )
+    return status, note
 
 
 def run_tier2_sme_check(
@@ -1009,6 +1051,7 @@ def run_tier2_sme_check(
     job_context: dict[str, Any] | None = None,
     probe_website: bool = True,
     web_client_factory: Callable[[], httpx.Client] | None = None,
+    web_client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     """Layer 2 (0 quota): risk & legitimacy check tailored for SMEs using JD, source, and own-domain signals."""
     clean_name = str(company_name or "").strip()
@@ -1053,9 +1096,14 @@ def run_tier2_sme_check(
 
     own_url = _extract_own_domain_url(raw_url)
     web_status = ""
+    portal_logo = ""
     if own_url and (probe_website or web_client_factory is not None):
         tools_used.append("tier2:web_probe")
-        web_status, web_note = _probe_company_portal(own_url, client_factory=web_client_factory)
+        web_status, web_note, portal_logo = _probe_company_portal_with_logo(
+            own_url,
+            client_factory=web_client_factory,
+            client=web_client,
+        )
         if web_status == "alive":
             positive_signals.append("独立官网可达")
         elif web_status == "dead":
@@ -1098,6 +1146,7 @@ def run_tier2_sme_check(
         },
         "source_tools": ", ".join(tools_used),
         "error_message": "",
+        "logo_url": portal_logo or str(ctx.get("company_logo_url") or "").strip(),
         "checked_at": utc_now_iso(),
     }
 
@@ -1509,6 +1558,7 @@ def batch_run_free_company_checks(
     probe_website: bool = True,
     cninfo_client_factory: Callable[[], httpx.Client] | None = None,
     web_client_factory: Callable[[], httpx.Client] | None = None,
+    max_workers: int = 6,
 ) -> dict[str, Any]:
     """Run 0-quota Tier 1 (SOE/Cninfo) + Tier 2 (SME rules/domain) checks across active DB companies."""
     existing_map = db.list_company_verifications_map()
@@ -1516,7 +1566,7 @@ def batch_run_free_company_checks(
         rows = conn.execute(
             """
             SELECT j.source, j.company, j.title, j.jd_text, j.url, j.apply_channel,
-                   j.apply_target, j.industry,
+                   j.apply_target, j.industry, j.company_logo_url,
                    CASE WHEN p.id IS NOT NULL THEN 2 WHEN m.id IS NOT NULL THEN 1 ELSE 0 END AS prio
             FROM jobs j
             LEFT JOIN matches m ON m.job_id = j.id
@@ -1529,16 +1579,13 @@ def batch_run_free_company_checks(
             """
         ).fetchall()
 
-    processed = 0
-    tier1_cleared = 0
-    tier2_pass = 0
-    tier2_warning = 0
-    tier2_severe = 0
+    max_targets = max(1, int(limit))
     skipped_cached = 0
     seen_keys: set[str] = set()
+    targets: list[tuple[str, dict[str, Any]]] = []
 
     for r in rows:
-        if processed >= max(1, int(limit)):
+        if len(targets) >= max_targets:
             break
         ctx = dict(r)
         cname = str(ctx.get("company") or "").strip()
@@ -1552,20 +1599,73 @@ def batch_run_free_company_checks(
             skipped_cached += 1
             continue
 
+        targets.append((cname, ctx))
+
+    if not targets:
+        return {
+            "status": "ok",
+            "processed": 0,
+            "tier1_cleared": 0,
+            "tier2_pass": 0,
+            "tier2_warning": 0,
+            "tier2_severe": 0,
+            "skipped_cached": skipped_cached,
+        }
+
+    workers = max(1, min(int(max_workers), 10))
+    pool_limits = httpx.Limits(max_connections=workers * 2, max_keepalive_connections=workers)
+    cninfo_pool = (
+        None
+        if cninfo_client_factory is not None
+        else httpx.Client(trust_env=False, timeout=5.0, follow_redirects=True, limits=pool_limits)
+    )
+    web_pool = (
+        None
+        if web_client_factory is not None
+        else httpx.Client(trust_env=False, timeout=4.0, follow_redirects=True, limits=pool_limits)
+    )
+
+    def _check_one(item: tuple[str, dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+        cname, ctx = item
         verdict = run_tier1_enterprise_prescreen(
             cname,
             job_context=ctx,
             cninfo_client_factory=cninfo_client_factory,
+            cninfo_client=cninfo_pool,
         )
         if verdict is not None:
+            return "tier1", verdict
+        verdict = run_tier2_sme_check(
+            cname,
+            job_context=ctx,
+            probe_website=probe_website,
+            web_client_factory=web_client_factory,
+            web_client=web_pool,
+        )
+        return "tier2", verdict
+
+    try:
+        if workers == 1 or len(targets) <= 1:
+            results = [_check_one(t) for t in targets]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(_check_one, targets))
+    finally:
+        if cninfo_pool is not None:
+            cninfo_pool.close()
+        if web_pool is not None:
+            web_pool.close()
+
+    tier1_cleared = 0
+    tier2_pass = 0
+    tier2_warning = 0
+    tier2_severe = 0
+    verdicts: list[dict[str, Any]] = []
+
+    for kind, verdict in results:
+        if kind == "tier1":
             tier1_cleared += 1
         else:
-            verdict = run_tier2_sme_check(
-                cname,
-                job_context=ctx,
-                probe_website=probe_website,
-                web_client_factory=web_client_factory,
-            )
             lvl = verdict.get("risk_level")
             if lvl == "severe":
                 tier2_severe += 1
@@ -1573,13 +1673,13 @@ def batch_run_free_company_checks(
                 tier2_warning += 1
             else:
                 tier2_pass += 1
+        verdicts.append(verdict)
 
-        db.upsert_company_verification(verdict)
-        processed += 1
+    db.upsert_company_verifications_batch(verdicts)
 
     return {
         "status": "ok",
-        "processed": processed,
+        "processed": len(verdicts),
         "tier1_cleared": tier1_cleared,
         "tier2_pass": tier2_pass,
         "tier2_warning": tier2_warning,

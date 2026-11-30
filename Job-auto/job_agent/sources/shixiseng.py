@@ -6,14 +6,17 @@ import html as _html
 import json
 import re
 import struct
+import threading
 import time
 import zlib
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import quote, urljoin
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel, split_cities
 
 DEFAULT_SHIXISENG_KEYWORDS: tuple[str, ...] = ("数据分析", "产品", "运营", "管培", "财务")
@@ -216,13 +219,19 @@ def fetch_shixiseng_font_map(
     *,
     client: httpx.Client | None = None,
     cache: dict[str, dict[int, str]] | None = None,
+    cache_lock: threading.Lock | None = None,
 ) -> dict[int, str]:
     """Fetch and decode the WOFF iconfont referenced by a Shixiseng HTML page."""
     font_url = extract_shixiseng_font_url(html_text)
     if not font_url:
         return {}
-    if cache is not None and font_url in cache:
-        return cache[font_url]
+    if cache is not None:
+        if cache_lock is not None:
+            with cache_lock:
+                if font_url in cache:
+                    return cache[font_url]
+        elif font_url in cache:
+            return cache[font_url]
     try:
         if client is not None:
             resp = client.get(font_url)
@@ -242,7 +251,11 @@ def fetch_shixiseng_font_map(
     except httpx.HTTPError:
         fmap = {}
     if cache is not None and fmap:
-        cache[font_url] = fmap
+        if cache_lock is not None:
+            with cache_lock:
+                cache[font_url] = fmap
+        else:
+            cache[font_url] = fmap
     return fmap
 
 
@@ -272,8 +285,23 @@ def decode_shixiseng_text(raw: str, font_map: dict[int, str] | None = None) -> s
     return _clean_shixiseng_text(raw, font_map=font_map)
 
 
-def _extract_company_from_card(block: str, font_map: dict[int, str] | None) -> tuple[str, str, str]:
-    """Extract (company, industry, company_scale) scoped to the card's company column."""
+def _extract_company_logo_from_html(scope: str) -> str:
+    for m in re.finditer(r"<img\b([^>]+)>", scope, re.IGNORECASE | re.DOTALL):
+        attrs_raw = m.group(1)
+        if re.search(r'class="[^"]*(?:vip|icon|badge)[^"]*"', attrs_raw, re.IGNORECASE):
+            continue
+        src_m = re.search(r'(?:data-src|src)\s*=\s*"([^"]+)"', attrs_raw, re.IGNORECASE)
+        if not src_m:
+            src_m = re.search(r"(?:data-src|src)\s*=\s*'([^']+)'", attrs_raw, re.IGNORECASE)
+        if src_m:
+            norm = normalize_logo_url(src_m.group(1), base_url="https://www.shixiseng.com")
+            if norm:
+                return norm
+    return ""
+
+
+def _extract_company_from_card(block: str, font_map: dict[int, str] | None) -> tuple[str, str, str, str]:
+    """Extract (company, industry, company_scale, company_logo_url) scoped to the card's company column."""
     comp_section_m = re.search(
         r'<div[^>]*class="[^"]*intern-detail__company[^"]*"[^>]*>(.*?)</div>\s*</div>',
         block,
@@ -291,6 +319,7 @@ def _extract_company_from_card(block: str, font_map: dict[int, str] | None) -> t
         or re.search(r'<a[^>]*href="[^"]*/com/[^"]*"[^>]*>(.*?)</a>', comp_scope, re.DOTALL)
     )
     company = _clean_shixiseng_text(comp_m.group(1), font_map) if comp_m else ""
+    company_logo_url = _extract_company_logo_from_html(comp_scope)
 
     industry = ""
     scale = ""
@@ -304,7 +333,7 @@ def _extract_company_from_card(block: str, font_map: dict[int, str] | None) -> t
             sc_m = re.search(r'class="font"[^>]*>(.*?)</span>', tip_html, re.DOTALL)
             if sc_m:
                 scale = _clean_shixiseng_text(sc_m.group(1), font_map)
-    return company, industry, scale
+    return company, industry, scale, company_logo_url
 
 
 def parse_shixiseng_html(
@@ -330,7 +359,7 @@ def parse_shixiseng_html(
         title_m = re.search(r'class="title ellipsis font"[^>]*>(.*?)</a>', block, re.DOTALL)
         title = _clean_shixiseng_text(title_m.group(1), font_map) if title_m else ""
 
-        company, industry, scale = _extract_company_from_card(block, font_map)
+        company, industry, scale, company_logo_url = _extract_company_from_card(block, font_map)
         if not company or not title:
             continue
 
@@ -385,6 +414,7 @@ def parse_shixiseng_html(
                 "apply_target": apply_target,
                 "deadline": "",
                 "industry": industry,
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,
@@ -420,6 +450,18 @@ def parse_shixiseng_detail_html(
             title = re.sub(r"实习招聘.*$", "", t_raw).strip()
 
     company = _match_field("com-name")
+    logo_m = re.search(
+        r'<img[^>]*class="[^"]*com[-_]logo[^"]*"[^>]*(?:data-src|src)="([^"]+)"',
+        html_text,
+        re.IGNORECASE | re.DOTALL,
+    ) or re.search(
+        r'class="[^"]*com[-_]logo[^"]*"[^>]*>.*?<img[^>]*(?:data-src|src)="([^"]+)"',
+        html_text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    company_logo_url = (
+        normalize_logo_url(logo_m.group(1), base_url="https://www.shixiseng.com") if logo_m else ""
+    )
     city_raw = _match_field("job_position")
     salary = _match_field("job_money")
     academic = _match_field("job_academic")
@@ -473,6 +515,7 @@ def parse_shixiseng_detail_html(
     return {
         "title": title,
         "company": company,
+        "company_logo_url": company_logo_url,
         "cities": split_cities(city_raw),
         "salary": salary,
         "academic": academic,
@@ -488,6 +531,7 @@ def fetch_shixiseng_detail(
     *,
     client: httpx.Client | None = None,
     font_cache: dict[str, dict[int, str]] | None = None,
+    font_cache_lock: threading.Lock | None = None,
 ) -> dict[str, Any]:
     """Fetch and parse one Shixiseng detail page (/intern/inn_...)."""
     clean_url = (url or "").split("?", 1)[0].strip()
@@ -500,7 +544,9 @@ def fetch_shixiseng_detail(
                 return {"url": clean_url, "expired": True}
             resp.raise_for_status()
             html_text = resp.text
-            fmap = fetch_shixiseng_font_map(html_text, client=client, cache=font_cache)
+            fmap = fetch_shixiseng_font_map(
+                html_text, client=client, cache=font_cache, cache_lock=font_cache_lock
+            )
         else:
             with httpx.Client(
                 headers=_HEADERS,
@@ -513,7 +559,9 @@ def fetch_shixiseng_detail(
                     return {"url": clean_url, "expired": True}
                 resp.raise_for_status()
                 html_text = resp.text
-                fmap = fetch_shixiseng_font_map(html_text, client=tmp_client, cache=font_cache)
+                fmap = fetch_shixiseng_font_map(
+                    html_text, client=tmp_client, cache=font_cache, cache_lock=font_cache_lock
+                )
         return parse_shixiseng_detail_html(html_text, url=clean_url, font_map=fmap)
     except httpx.HTTPError:
         return {}
@@ -526,6 +574,7 @@ def repair_shixiseng_jobs(
     limit: int = 250,
     request_interval: float = 0.2,
     only_target_cities: bool = False,
+    max_workers: int = 4,
 ) -> dict[str, Any]:
     """Repair existing PUA-mangled or short-JD Shixiseng rows in SQLite via live detail pages."""
     from ..db import utc_now_iso
@@ -574,27 +623,57 @@ def repair_shixiseng_jobs(
     expired = 0
     failed = 0
     font_cache: dict[str, dict[int, str]] = {}
+    font_lock = threading.Lock()
     now = utc_now_iso()
+    workers = max(1, min(int(max_workers), 8))
 
-    with httpx.Client(
-        headers=_HEADERS,
-        timeout=12.0,
-        follow_redirects=True,
-        trust_env=False,
-    ) as client:
-        for idx, row in enumerate(selected):
-            if idx > 0 and request_interval > 0:
-                time.sleep(request_interval)
-            detail = fetch_shixiseng_detail(str(row["url"]), client=client, font_cache=font_cache)
+    details: list[dict[str, Any]] = []
+    if selected:
+        with httpx.Client(
+            headers=_HEADERS,
+            timeout=12.0,
+            follow_redirects=True,
+            trust_env=False,
+            limits=httpx.Limits(max_connections=workers * 2, max_keepalive_connections=workers),
+        ) as client:
+            if workers == 1 or len(selected) <= 1:
+                for idx, row in enumerate(selected):
+                    if idx > 0 and request_interval > 0:
+                        time.sleep(request_interval)
+                    details.append(
+                        fetch_shixiseng_detail(
+                            str(row["url"]),
+                            client=client,
+                            font_cache=font_cache,
+                            font_cache_lock=font_lock,
+                        )
+                    )
+            else:
+                per_worker_delay = (request_interval / workers) if request_interval > 0 else 0.0
+
+                def _fetch_one(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+                    idx, row = item
+                    if idx >= workers and per_worker_delay > 0:
+                        time.sleep(per_worker_delay)
+                    return fetch_shixiseng_detail(
+                        str(row["url"]),
+                        client=client,
+                        font_cache=font_cache,
+                        font_cache_lock=font_lock,
+                    )
+
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    details = list(pool.map(_fetch_one, enumerate(selected)))
+
+    if selected:
+        expired_only_updates: list[tuple[str, int]] = []
+        full_updates: list[tuple[str, str, str, str, str, str, str, str, str, int]] = []
+        for row, detail in zip(selected, details, strict=True):
             if not detail:
                 failed += 1
                 continue
             if detail.get("expired") and not detail.get("title"):
-                with db.connect() as conn:
-                    conn.execute(
-                        "UPDATE jobs SET status = 'expired', updated_at = ? WHERE id = ?",
-                        (now, int(row["id"])),
-                    )
+                expired_only_updates.append((now, int(row["id"])))
                 expired += 1
                 continue
 
@@ -609,31 +688,46 @@ def repair_shixiseng_jobs(
             final_jd = new_jd if len(new_jd) > len(old_jd) else old_jd
             new_deadline = str(detail.get("deadline") or "").strip() or str(row.get("deadline") or "")
             new_status = "expired" if detail.get("expired") else str(row.get("status") or "active")
+            new_logo = str(detail.get("company_logo_url") or "").strip()
 
-            with db.connect() as conn:
-                conn.execute(
-                    """
-                    UPDATE jobs
-                    SET title = ?, company = ?, cities_json = ?, jd_text = ?,
-                        deadline = ?, status = ?, updated_at = ?
-                    WHERE id = ?
-                    """,
-                    (
-                        new_title,
-                        new_comp,
-                        json.dumps(merged_cities, ensure_ascii=False),
-                        final_jd,
-                        new_deadline,
-                        new_status,
-                        now,
-                        int(row["id"]),
-                    ),
+            full_updates.append(
+                (
+                    new_title,
+                    new_comp,
+                    json.dumps(merged_cities, ensure_ascii=False),
+                    final_jd,
+                    new_deadline,
+                    new_status,
+                    new_logo,
+                    new_logo,
+                    now,
+                    int(row["id"]),
                 )
+            )
             repaired += 1
             if new_title != old_title:
                 titles_fixed += 1
             if new_status == "expired":
                 expired += 1
+
+        with db.connect() as conn:
+            if expired_only_updates:
+                conn.executemany(
+                    "UPDATE jobs SET status = 'expired', updated_at = ? WHERE id = ?",
+                    expired_only_updates,
+                )
+            if full_updates:
+                conn.executemany(
+                    """
+                    UPDATE jobs
+                    SET title = ?, company = ?, cities_json = ?, jd_text = ?,
+                        deadline = ?, status = ?,
+                        company_logo_url = CASE WHEN company_logo_url = '' AND ? != '' THEN ? ELSE company_logo_url END,
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    full_updates,
+                )
 
     return {
         "status": "ok",
@@ -659,23 +753,30 @@ class ShixisengPublicAdapter:
         max_pages: int = 1,
         request_interval: float = 0.45,
         enrich_detail_limit: int = 0,
+        max_workers: int = 4,
     ) -> None:
         self.cities = list(cities)
         self.keywords = list(keywords)
         self.max_pages = max(1, max_pages)
         self.request_interval = request_interval
         self.enrich_detail_limit = max(0, int(enrich_detail_limit))
+        self.max_workers = max(1, min(int(max_workers), 8))
         self.errors: list[str] = []
 
     def fetch_jobs(self) -> Iterator[dict[str, Any]]:
-        seen_hashes: set[str] = set()
+        raw_jobs: list[dict[str, Any]] = []
+        seen_raw_hashes: set[str] = set()
         font_cache: dict[str, dict[int, str]] = {}
-        enriched_count = 0
+        font_lock = threading.Lock()
         with httpx.Client(
             headers=_HEADERS,
             timeout=12.0,
             follow_redirects=True,
             trust_env=False,
+            limits=httpx.Limits(
+                max_connections=self.max_workers * 2,
+                max_keepalive_connections=self.max_workers,
+            ),
         ) as client:
             for city in self.cities:
                 for kw in self.keywords:
@@ -692,42 +793,84 @@ class ShixisengPublicAdapter:
                         except httpx.HTTPError as exc:
                             self.errors.append(f"shixiseng {city}/{kw}/p{page}: {exc}")
                             break
-                        fmap = fetch_shixiseng_font_map(resp.text, client=client, cache=font_cache)
+                        fmap = fetch_shixiseng_font_map(
+                            resp.text, client=client, cache=font_cache, cache_lock=font_lock
+                        )
                         jobs = parse_shixiseng_html(resp.text, font_map=fmap)
                         if not jobs:
                             break
                         for job in jobs:
-                            if (
-                                self.enrich_detail_limit > 0
-                                and enriched_count < self.enrich_detail_limit
-                                and job.get("url")
-                            ):
-                                if self.request_interval > 0:
-                                    time.sleep(min(self.request_interval, 0.25))
-                                detail = fetch_shixiseng_detail(
-                                    str(job["url"]), client=client, font_cache=font_cache
-                                )
-                                enriched_count += 1
-                                if detail:
-                                    if detail.get("title"):
-                                        job["title"] = detail["title"]
-                                    if detail.get("company"):
-                                        job["company"] = detail["company"]
-                                    if detail.get("cities"):
-                                        job["cities"] = list(
-                                            dict.fromkeys([*detail["cities"], *(job.get("cities") or [])])
-                                        )
-                                    if len(detail.get("jd_text") or "") > len(job.get("jd_text") or ""):
-                                        job["jd_text"] = detail["jd_text"]
-                                    if detail.get("deadline"):
-                                        job["deadline"] = detail["deadline"]
-                                    job["dedup_hash"] = compute_dedup_hash(
-                                        company=job["company"],
-                                        title=job["title"],
-                                        job_type="实习",
-                                        official_req_id=str(job.get("source_job_id") or ""),
-                                    )
                             dh = job["dedup_hash"]
-                            if dh not in seen_hashes:
-                                seen_hashes.add(dh)
-                                yield job
+                            if dh not in seen_raw_hashes:
+                                seen_raw_hashes.add(dh)
+                                raw_jobs.append(job)
+
+            if self.enrich_detail_limit > 0 and raw_jobs:
+                enrich_targets = [
+                    (idx, job)
+                    for idx, job in enumerate(raw_jobs)
+                    if job.get("url")
+                ][: self.enrich_detail_limit]
+                if enrich_targets:
+                    if self.max_workers == 1 or len(enrich_targets) <= 1:
+                        details: list[dict[str, Any]] = []
+                        for i, (_, job) in enumerate(enrich_targets):
+                            if i > 0 and self.request_interval > 0:
+                                time.sleep(min(self.request_interval, 0.25))
+                            details.append(
+                                fetch_shixiseng_detail(
+                                    str(job["url"]),
+                                    client=client,
+                                    font_cache=font_cache,
+                                    font_cache_lock=font_lock,
+                                )
+                            )
+                    else:
+                        per_delay = (
+                            min(self.request_interval, 0.25) / self.max_workers
+                            if self.request_interval > 0
+                            else 0.0
+                        )
+
+                        def _fetch_detail(entry: tuple[int, tuple[int, dict[str, Any]]]) -> dict[str, Any]:
+                            pos, (_, job) = entry
+                            if pos >= self.max_workers and per_delay > 0:
+                                time.sleep(per_delay)
+                            return fetch_shixiseng_detail(
+                                str(job["url"]),
+                                client=client,
+                                font_cache=font_cache,
+                                font_cache_lock=font_lock,
+                            )
+
+                        with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                            details = list(pool.map(_fetch_detail, enumerate(enrich_targets)))
+
+                    for (_, job), detail in zip(enrich_targets, details, strict=True):
+                        if not detail:
+                            continue
+                        if detail.get("title"):
+                            job["title"] = detail["title"]
+                        if detail.get("company"):
+                            job["company"] = detail["company"]
+                        if detail.get("cities"):
+                            job["cities"] = list(
+                                dict.fromkeys([*detail["cities"], *(job.get("cities") or [])])
+                            )
+                        if len(detail.get("jd_text") or "") > len(job.get("jd_text") or ""):
+                            job["jd_text"] = detail["jd_text"]
+                        if detail.get("deadline"):
+                            job["deadline"] = detail["deadline"]
+                        job["dedup_hash"] = compute_dedup_hash(
+                            company=job["company"],
+                            title=job["title"],
+                            job_type="实习",
+                            official_req_id=str(job.get("source_job_id") or ""),
+                        )
+
+        seen_hashes: set[str] = set()
+        for job in raw_jobs:
+            dh = job["dedup_hash"]
+            if dh not in seen_hashes:
+                seen_hashes.add(dh)
+                yield job

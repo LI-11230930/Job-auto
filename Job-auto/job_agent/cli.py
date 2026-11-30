@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from pathlib import Path
 from typing import Any
@@ -215,14 +216,32 @@ def cmd_sync_public(
         "shixiseng": lambda: ShixisengPublicAdapter(max_pages=max_pages),
     }
     summary: dict[str, Any] = {}
+    built_adapters: list[tuple[str, Any]] = []
     for src_name in sources:
         factory = adapter_map.get(src_name)
         if not factory:
             raise ValueError(f"Unknown public source '{src_name}'")
-        run_id = db.start_run(f"ingest_public_{src_name}")
-        adapter = factory()
+        built_adapters.append((src_name, factory()))
+
+    def _run_fetch(entry: tuple[str, Any]) -> tuple[str, Any, list[dict[str, Any]], Exception | None]:
+        src_name, adapter = entry
         try:
-            batch = list(adapter.fetch_jobs())
+            return src_name, adapter, list(adapter.fetch_jobs()), None
+        except Exception as exc:  # noqa: BLE001 - recorded on run log and re-raised
+            return src_name, adapter, [], exc
+
+    if len(built_adapters) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(built_adapters))) as pool:
+            fetched_list = list(pool.map(_run_fetch, built_adapters))
+    else:
+        fetched_list = [_run_fetch(built_adapters[0])] if built_adapters else []
+
+    for src_name, adapter, batch, exc in fetched_list:
+        run_id = db.start_run(f"ingest_public_{src_name}")
+        if exc is not None:
+            db.finish_run(run_id, status="failed", stats={}, error_log=str(exc))
+            raise exc
+        try:
             stats = db.upsert_jobs(batch)
             stats["fetched"] = len(batch)
             stats["errors"] = len(getattr(adapter, "errors", []))
@@ -233,8 +252,8 @@ def cmd_sync_public(
                 error_log="\n".join(getattr(adapter, "errors", [])[:10]),
             )
             summary[src_name] = stats
-        except Exception as exc:
-            db.finish_run(run_id, status="failed", stats={}, error_log=str(exc))
+        except Exception as exc_db:
+            db.finish_run(run_id, status="failed", stats={}, error_log=str(exc_db))
             raise
     _maybe_refresh_progress(db_path)
     print(

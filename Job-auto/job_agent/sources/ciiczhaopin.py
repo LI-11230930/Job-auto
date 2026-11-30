@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel
 
 CIIC_SEARCH_URL = "https://www.ciiczhaopin.com/api/position/search"
@@ -116,6 +117,17 @@ def parse_ciic_positions(
         ]
         jd_text = "\n".join(p for p in jd_parts if p) or title
 
+        company_logo_url = normalize_logo_url(
+            str(
+                row.get("orglogo_show")
+                or row.get("orglogo")
+                or row.get("logo")
+                or row.get("companyLogo")
+                or ""
+            ),
+            base_url="https://www.ciiczhaopin.com",
+        )
+
         jobs.append(
             {
                 "source": "ciiczhaopin",
@@ -130,6 +142,7 @@ def parse_ciic_positions(
                 "apply_target": apply_target,
                 "deadline": "",
                 "industry": industry,
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

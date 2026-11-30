@@ -256,5 +256,8 @@ Job-auto/*.egg-info/
 desktop/dist-package-verify/
 desktop/backend-bin/
 desktop/build-pyinstaller/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
 
 

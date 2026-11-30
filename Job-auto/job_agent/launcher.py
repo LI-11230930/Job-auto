@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import shutil
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -12,9 +13,9 @@ import time
 import webbrowser
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
-import uvicorn
 from dotenv import load_dotenv
 
 from .config import get_code_root, get_project_root, load_user_config
@@ -158,6 +159,15 @@ def find_chromium_executable() -> Path | None:
 
 
 def is_http_healthy(url: str, *, timeout: float = 1.2) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in {"127.0.0.1", "localhost"}:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            with socket.create_connection((host, port), timeout=min(float(timeout), 0.18)):
+                pass
+        except OSError:
+            return False
     try:
         with httpx.Client(trust_env=False, timeout=timeout) as client:
             resp = client.get(url)
@@ -402,6 +412,8 @@ def run_unified_app(
     app_mode: bool = False,
 ) -> int:
     """Bootstrap workspace + launch unified Workbench/Extension server + open browser."""
+    import uvicorn
+
     from .progress import update_progress_artifacts
     from .stage3.review_server import create_review_app
 
@@ -410,11 +422,14 @@ def run_unified_app(
     resolved_db = Path(boot["db_path"])
     load_dotenv(root / ".env", override=False)
 
-    try:
-        if resolved_db == (root / "data" / "job_agent.db").resolve():
-            update_progress_artifacts(db_path=resolved_db)
-    except (OSError, ValueError):
-        pass
+    def _refresh_progress_bg() -> None:
+        try:
+            if resolved_db == (root / "data" / "job_agent.db").resolve():
+                update_progress_artifacts(db_path=resolved_db)
+        except (OSError, ValueError):
+            pass
+
+    threading.Thread(target=_refresh_progress_bg, daemon=True).start()
 
     health_url = f"http://{host}:{port}/health"
     target_url = f"http://{host}:{port}/review"

@@ -199,7 +199,7 @@ def test_scheme_i_ui_tokens_zero_telemetry_and_js_syntax(
     app = create_review_app(db_path=tmp_path / "data" / "job_agent.db", output_root=tmp_path / "output")
     client = TestClient(app)
 
-    html = client.get("/review").text
+    html = client.get("/legacy").text
     assert "#18181b" in html.lower()
     assert "#b45309" in html.lower()
     assert "零第三方统计" in html

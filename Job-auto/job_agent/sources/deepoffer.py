@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel, split_cities
 
 DEEPOFFER_API_URL = "https://api.deepoffer.cn/api/v1/jobs"
@@ -123,6 +124,11 @@ def parse_deepoffer_jobs(
         ]
         jd_text = "\n".join(p for p in jd_parts if p) or title
 
+        company_logo_url = normalize_logo_url(
+            str(item.get("company_logo") or item.get("logo") or item.get("logo_url") or ""),
+            base_url="https://www.deepoffer.cn",
+        )
+
         jobs.append(
             {
                 "source": "deepoffer",
@@ -137,6 +143,7 @@ def parse_deepoffer_jobs(
                 "apply_target": apply_target or announcement_url,
                 "deadline": deadline,
                 "industry": str(item.get("industry") or "").strip(),
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

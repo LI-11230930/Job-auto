@@ -308,8 +308,8 @@ def test_company_check_settings_api_and_workbench_integration(tmp_path: Path, mo
     bank_job = next(j for j in dash["jobs"] if "星河科技集团" in j["company"])
     assert bank_job["company_check"]["risk_level"] == "pass"
 
-    # 3. HTML UI contains new Company Check controls
-    html = client.get("/review").text
+    # 3. Legacy HTML UI contains Company Check controls
+    html = client.get("/legacy").text
     assert "cfgCcEnabled" in html
     assert "btnSaveCompanyCheck" in html
     assert "btnTestCompanyCheck" in html

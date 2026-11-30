@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel
 
 WECRUIT_LIST_URL_TEMPLATE = "https://wecruit.hotjob.cn/wecruit/positionInfo/listPosition/{site_id}"
@@ -162,6 +163,11 @@ def parse_wecruit_positions(
         ]
         jd_text = "\n".join(p for p in jd_parts if p)
 
+        company_logo_url = normalize_logo_url(
+            str(row.get("companyLogo") or row.get("logo") or data.get("logo") or ""),
+            base_url="https://wecruit.hotjob.cn",
+        )
+
         jobs.append(
             {
                 "source": "wecruit",
@@ -176,6 +182,7 @@ def parse_wecruit_positions(
                 "apply_target": apply_target,
                 "deadline": deadline,
                 "industry": post_type_name,
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

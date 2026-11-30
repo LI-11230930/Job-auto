@@ -57,6 +57,11 @@ _SCROLL_PROBE_JS = """
 _EXTRACT_DOM_JS = """
 (site) => {
   const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+  const pickLogo = (root) => {
+    const img = root.querySelector('img[class*="logo"], .company-logo img, .com-logo img, [class*="company"] img, [class*="corp"] img, img');
+    const s = img?.getAttribute('src') || img?.getAttribute('data-src') || '';
+    return s && !s.startsWith('data:') ? s : '';
+  };
   const url = window.location.href;
   const rows = [];
   if (site === 'zhipin') {
@@ -68,7 +73,7 @@ _EXTRACT_DOM_JS = """
       const salary = clean(el.querySelector('.salary, .job-salary')?.textContent);
       const tags = Array.from(el.querySelectorAll('.tag-list li, .job-tag, ul li'))
         .map((t) => clean(t.textContent)).filter(Boolean).slice(0, 8);
-      if (title && company) rows.push({ title, company, city, salary, tags, url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(el), url: a?.href || url });
     });
   } else if (site === 'zhaopin') {
     document.querySelectorAll('.position-list__item, .position-card').forEach((el) => {
@@ -83,7 +88,7 @@ _EXTRACT_DOM_JS = """
       const rawOpt = card.getAttribute('data-sensors-exposure-option') || '';
       const m = rawOpt.match(/"jdno"\\s*:\\s*"([A-Za-z0-9_]+)"/);
       if (m) jobUrl = `https://jobs.zhaopin.com/${m[1]}.htm`;
-      if (title && company) rows.push({ title, company, city, salary, tags, url: jobUrl || url });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(card), url: jobUrl || url });
     });
     if (rows.length === 0) {
       document.querySelectorAll('.joblist-box__item, .positionlist__item').forEach((el) => {
@@ -92,7 +97,7 @@ _EXTRACT_DOM_JS = """
         const infoItems = Array.from(el.querySelectorAll('.jobinfo__other-info-item')).map((x) => clean(x.textContent));
         const a = el.querySelector('a.jobinfo__name, a[href*="zhaopin.com"]');
         const salary = clean(el.querySelector('.jobinfo__salary')?.textContent);
-        if (title && company) rows.push({ title, company, city: infoItems[0] || '', salary, tags: infoItems.slice(1, 6), url: a?.href || url });
+        if (title && company) rows.push({ title, company, city: infoItems[0] || '', salary, tags: infoItems.slice(1, 6), logo: pickLogo(el), url: a?.href || url });
       });
     }
   } else if (site === '51job') {
@@ -102,7 +107,7 @@ _EXTRACT_DOM_JS = """
       const city = clean(el.querySelector('.area, .d.at')?.textContent);
       const salary = clean(el.querySelector('.sal, .salary')?.textContent);
       const a = el.querySelector('a[href*="51job.com"]');
-      if (title && company) rows.push({ title, company, city, salary, tags: [], url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags: [], logo: pickLogo(el), url: a?.href || url });
     });
   } else if (site === 'iguopin') {
     document.querySelectorAll('.job-card').forEach((el) => {
@@ -115,7 +120,7 @@ _EXTRACT_DOM_JS = """
       const trackerId = clean(el.getAttribute('data-tracker'));
       const a = el.querySelector('a[href*="/job/detail"]');
       const jobUrl = a?.href || (trackerId ? `https://www.iguopin.com/job/detail?id=${trackerId}` : url);
-      if (title && company) rows.push({ title, company, city, salary, tags, url: jobUrl });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(el), url: jobUrl });
     });
     if (rows.length === 0) {
       document.querySelectorAll('a[href*="/job/detail/"]').forEach((a) => {
@@ -124,7 +129,7 @@ _EXTRACT_DOM_JS = """
         const title = clean(card.querySelector('[class*="job-name"], [class*="title"], h3, h4')?.textContent || a.textContent);
         const company = clean(card.querySelector('[class*="company"], [class*="corp"], [class*="org"]')?.textContent);
         const city = clean(card.querySelector('[class*="city"], [class*="area"], [class*="location"]')?.textContent).replace(/[「」\\[\\]()]/g, '');
-        if (title && company) rows.push({ title, company, city, salary: '', tags: [], url: a.href || url });
+        if (title && company) rows.push({ title, company, city, salary: '', tags: [], logo: pickLogo(card), url: a.href || url });
       });
     }
   } else if (site === 'shixiseng') {
@@ -135,7 +140,7 @@ _EXTRACT_DOM_JS = """
       const city = clean(el.querySelector('.city-ellipsis, .city')?.textContent);
       const salary = clean(el.querySelector('.day.font, .day')?.textContent);
       const tags = Array.from(el.querySelectorAll('.intern-label, .company-label')).map((t) => clean(t.textContent)).filter(Boolean).slice(0, 6);
-      if (title && company) rows.push({ title, company, city, salary, tags: ['实习', ...tags], url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags: ['实习', ...tags], logo: pickLogo(el), url: a?.href || url });
     });
   } else if (site === 'nowcoder') {
     document.querySelectorAll('.job-card-item, .jobs-item, .reco-job-item, .campus-job-item').forEach((el) => {
@@ -145,7 +150,7 @@ _EXTRACT_DOM_JS = """
       const city = clean(el.querySelector('[class*="city"], [class*="area"], [class*="address"]')?.textContent).replace(/[「」\\[\\]()]/g, '');
       const salary = clean(el.querySelector('[class*="salary"]')?.textContent);
       const tags = Array.from(el.querySelectorAll('[class*="tag"], .tag-item')).map((t) => clean(t.textContent)).filter(Boolean).slice(0, 8);
-      if (title && company) rows.push({ title, company, city, salary, tags, url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(el), url: a?.href || url });
     });
   } else if (site === 'yingjiesheng') {
     document.querySelectorAll('.job-list-item, .search-list-item, .enterprise-list-item, div[class*="joblist"] > div, li[class*="job"], .job-item').forEach((el) => {
@@ -155,7 +160,7 @@ _EXTRACT_DOM_JS = """
       const city = clean(el.querySelector('.job-city, [class*="city"], [class*="area"], [class*="location"], .work-place')?.textContent).replace(/[「」\\[\\]()]/g, '');
       const salary = clean(el.querySelector('.job-salary, [class*="salary"]')?.textContent);
       const tags = Array.from(el.querySelectorAll('.tag-item, .ant-tag, [class*="tag"]')).map((t) => clean(t.textContent)).filter(Boolean).slice(0, 8);
-      if (title && company) rows.push({ title, company, city, salary, tags, url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(el), url: a?.href || url });
     });
   } else if (site === 'liepin') {
     document.querySelectorAll('.job-card-pc-container, .job-detail-box, [data-selector="job-card"]').forEach((el) => {
@@ -165,7 +170,7 @@ _EXTRACT_DOM_JS = """
       const city = clean(el.querySelector('.job-dq-box, [class*="dq"], [class*="city"], [class*="area"]')?.textContent).replace(/[「」\\[\\]()]/g, '');
       const salary = clean(el.querySelector('.job-salary, [class*="salary"]')?.textContent);
       const tags = Array.from(el.querySelectorAll('.labels-tag, .job-labels-box span')).map((t) => clean(t.textContent)).filter(Boolean).slice(0, 8);
-      if (title && company) rows.push({ title, company, city, salary, tags, url: a?.href || url });
+      if (title && company) rows.push({ title, company, city, salary, tags, logo: pickLogo(el), url: a?.href || url });
     });
   }
   return rows;

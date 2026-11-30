@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel, split_cities
 
 DEFAULT_ZHAOPIN_CITIES: tuple[tuple[str, str], ...] = (
@@ -141,6 +142,16 @@ def parse_zhaopin_html(
         if item.get("jobSummary"):
             jd_lines.append(f"【岗位摘要】\n{item['jobSummary']}")
 
+        company_logo_url = normalize_logo_url(
+            str(
+                item.get("companyLogo")
+                or item.get("logo")
+                or item.get("companyLogoUrl")
+                or ""
+            ),
+            base_url="https://www.zhaopin.com",
+        )
+
         jobs.append(
             {
                 "source": "zhaopin",
@@ -155,6 +166,7 @@ def parse_zhaopin_html(
                 "apply_target": apply_target,
                 "deadline": "",
                 "industry": str(item.get("industryName") or item.get("property") or "").strip(),
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import (
     DEFAULT_ALLOWED_SCHOOLS,
     OPEN_PUBLIC_NCSS_SOURCES,
@@ -139,6 +140,17 @@ def parse_ncss_payload(
         if pub:
             jd_lines.append(f"【发布日期】{pub}")
 
+        company_logo_url = normalize_logo_url(
+            str(
+                item.get("logo")
+                or item.get("recLogo")
+                or item.get("corpLogo")
+                or item.get("companyLogo")
+                or ""
+            ),
+            base_url="https://www.ncss.cn",
+        )
+
         results.append(
             {
                 "source": "ncss",
@@ -153,6 +165,7 @@ def parse_ncss_payload(
                 "apply_target": apply_target,
                 "deadline": "",
                 "industry": str(item.get("recProperty") or "").strip(),
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

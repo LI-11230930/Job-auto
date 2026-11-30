@@ -404,8 +404,8 @@ def test_global_custom_filter_settings_api_packages_prefilter_and_relay(
     app = create_review_app(db_path=db_path, output_root=out_root)
     client = TestClient(app)
 
-    # Review HTML contains Custom Filter controls inside Settings -> Prefs
-    html_res = client.get("/review")
+    # Legacy HTML contains Custom Filter controls inside Settings -> Prefs
+    html_res = client.get("/legacy")
     assert html_res.status_code == 200
     assert "cfgCfEnabled" in html_res.text
     assert "btnSaveCustomFilter" in html_res.text
@@ -531,7 +531,7 @@ def test_user_defined_rule_scoring_override_and_data_dashboard(
     assert len(refs) >= 5
     assert any(tpl.get("id") == "ref_city" for tpl in refs)
 
-    html = client.get("/review").text
+    html = client.get("/legacy").text
     assert "page-data" in html
     assert "btnTopData" in html
     assert "btnAddCfRule" in html

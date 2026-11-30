@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     apply_target TEXT NOT NULL DEFAULT '',
     deadline TEXT NOT NULL DEFAULT '',
     industry TEXT NOT NULL DEFAULT '',
+    company_logo_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'active',
     dedup_hash TEXT NOT NULL UNIQUE,
     priority_rank INTEGER NOT NULL DEFAULT 0,
@@ -54,6 +55,11 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs(company);
+CREATE INDEX IF NOT EXISTS idx_jobs_status_source ON jobs(status, source);
+CREATE INDEX IF NOT EXISTS idx_jobs_status_job_type ON jobs(status, job_type);
+CREATE INDEX IF NOT EXISTS idx_jobs_status_id ON jobs(status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_url ON jobs(url);
 
 CREATE TABLE IF NOT EXISTS matches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,8 +148,16 @@ CREATE TABLE IF NOT EXISTS company_verifications (
     raw_json TEXT NOT NULL DEFAULT '{}',
     source_tools TEXT NOT NULL DEFAULT '',
     error_message TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
     checked_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_matches_job_id_id ON matches(job_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_matches_master_rule_score ON matches(master_version_id, rule_pass, score DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_packages_job_id_id ON packages(job_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_packages_match_id ON packages(match_id);
+CREATE INDEX IF NOT EXISTS idx_decisions_package_id_id ON decisions(package_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_applications_package_id_id ON applications(package_id, id DESC);
 """
 
 
@@ -167,16 +181,26 @@ class Database:
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
 
+    def _ensure_column(self, conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+        cols = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
     def init_schema(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            self._ensure_column(conn, "jobs", "company_logo_url", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "company_verifications", "logo_url", "TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=15.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 15000")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA temp_store = MEMORY")
         try:
             yield conn
             conn.commit()
@@ -236,6 +260,8 @@ class Database:
 
     def upsert_jobs(self, jobs: list[dict[str, Any]]) -> dict[str, int]:
         """Insert new jobs or merge cities/upgrade apply_channel across exact and canonical duplicates."""
+        if not jobs:
+            return {"inserted": 0, "updated": 0, "skipped": 0}
         inserted = 0
         updated = 0
         skipped = 0
@@ -246,7 +272,7 @@ class Database:
             by_canonical: dict[str, dict[str, Any]] = {}
             by_url: dict[str, dict[str, Any]] = {}
             for row in conn.execute(
-                "SELECT id, dedup_hash, company, title, job_type, url, apply_target, cities_json, priority_rank, jd_text, deadline FROM jobs"
+                "SELECT id, dedup_hash, company, title, job_type, url, apply_target, cities_json, priority_rank, length(jd_text) AS jd_len, deadline, company_logo_url FROM jobs"
             ):
                 rec = {
                     "id": int(row["id"]),
@@ -254,8 +280,9 @@ class Database:
                     "title": row["title"] or "",
                     "cities_json": row["cities_json"] or "[]",
                     "priority_rank": int(row["priority_rank"] or 0),
-                    "jd_text": row["jd_text"] or "",
+                    "jd_len": int(row["jd_len"] or 0),
                     "deadline": row["deadline"] or "",
+                    "company_logo_url": row["company_logo_url"] or "",
                 }
                 by_hash[row["dedup_hash"]] = rec
                 ckey = compute_canonical_key(
@@ -291,14 +318,15 @@ class Database:
                                 break
 
                 new_cities = list(dict.fromkeys(item.get("cities") or []))
+                incoming_logo = str(item.get("company_logo_url") or "").strip()
                 if existing is None:
                     cur = conn.execute(
                         """
                         INSERT INTO jobs (
                             source, source_job_id, company, title, cities_json, job_type,
                             jd_text, url, apply_channel, apply_target, deadline, industry,
-                            status, dedup_hash, priority_rank, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            company_logo_url, status, dedup_hash, priority_rank, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             item["source"],
@@ -313,6 +341,7 @@ class Database:
                             item.get("apply_target", ""),
                             item.get("deadline", ""),
                             item.get("industry", ""),
+                            incoming_logo,
                             item.get("status", "active"),
                             dedup_hash,
                             int(item.get("priority_rank", 0)),
@@ -326,8 +355,9 @@ class Database:
                         "title": item.get("title", ""),
                         "cities_json": json.dumps(new_cities, ensure_ascii=False),
                         "priority_rank": int(item.get("priority_rank", 0)),
-                        "jd_text": item.get("jd_text", ""),
+                        "jd_len": len(item.get("jd_text", "")),
                         "deadline": item.get("deadline", ""),
+                        "company_logo_url": incoming_logo,
                     }
                     by_hash[dedup_hash] = rec
                     ckey = compute_canonical_key(
@@ -348,7 +378,8 @@ class Database:
                 merged_cities = list(dict.fromkeys([*old_cities, *new_cities]))
                 new_rank = int(item.get("priority_rank", 0))
                 should_upgrade_channel = new_rank > int(existing["priority_rank"])
-                has_richer_jd = len(item.get("jd_text", "")) > len(existing["jd_text"] or "")
+                new_jd_len = len(item.get("jd_text", ""))
+                has_richer_jd = new_jd_len > int(existing["jd_len"] or 0)
                 new_deadline = item.get("deadline") or existing["deadline"] or ""
                 old_title = str(existing.get("title") or "").strip()
                 new_title = str(item.get("title") or "").strip()
@@ -358,11 +389,15 @@ class Database:
                     it = iter(new_title)
                     should_repair_title = all(ch in it for ch in old_title if not ch.isspace())
 
+                should_set_logo = bool(
+                    incoming_logo and not str(existing.get("company_logo_url") or "").strip()
+                )
                 if (
                     merged_cities != old_cities
                     or should_upgrade_channel
                     or has_richer_jd
                     or should_repair_title
+                    or should_set_logo
                     or (new_deadline != (existing["deadline"] or ""))
                 ):
                     final_title = new_title if should_repair_title else old_title
@@ -373,6 +408,7 @@ class Database:
                             SET title = ?, cities_json = ?, source = ?, source_job_id = ?, url = ?,
                                 apply_channel = ?, apply_target = ?, priority_rank = ?,
                                 jd_text = CASE WHEN length(?) > length(jd_text) THEN ? ELSE jd_text END,
+                                company_logo_url = CASE WHEN company_logo_url = '' AND ? != '' THEN ? ELSE company_logo_url END,
                                 deadline = ?, updated_at = ?
                             WHERE id = ?
                             """,
@@ -387,6 +423,8 @@ class Database:
                                 new_rank,
                                 item.get("jd_text", ""),
                                 item.get("jd_text", ""),
+                                incoming_logo,
+                                incoming_logo,
                                 new_deadline,
                                 now,
                                 existing["id"],
@@ -399,6 +437,7 @@ class Database:
                             UPDATE jobs
                             SET title = ?, cities_json = ?,
                                 jd_text = CASE WHEN length(?) > length(jd_text) THEN ? ELSE jd_text END,
+                                company_logo_url = CASE WHEN company_logo_url = '' AND ? != '' THEN ? ELSE company_logo_url END,
                                 deadline = ?, updated_at = ?
                             WHERE id = ?
                             """,
@@ -407,6 +446,8 @@ class Database:
                                 json.dumps(merged_cities, ensure_ascii=False),
                                 item.get("jd_text", ""),
                                 item.get("jd_text", ""),
+                                incoming_logo,
+                                incoming_logo,
                                 new_deadline,
                                 now,
                                 existing["id"],
@@ -415,7 +456,9 @@ class Database:
                     existing["title"] = final_title
                     existing["cities_json"] = json.dumps(merged_cities, ensure_ascii=False)
                     if has_richer_jd:
-                        existing["jd_text"] = item.get("jd_text", "")
+                        existing["jd_len"] = new_jd_len
+                    if should_set_logo:
+                        existing["company_logo_url"] = incoming_logo
                     existing["deadline"] = new_deadline
                     updated += 1
                 else:
@@ -639,6 +682,8 @@ class Database:
                        j.deadline,
                        j.url,
                        j.apply_channel,
+                       j.apply_target,
+                       j.company_logo_url,
                        j.status AS job_status,
                        j.jd_text,
                        COALESCE(
@@ -694,18 +739,79 @@ class Database:
 
     def get_package_detail(self, package_id: int) -> dict[str, Any] | None:
         """Fetch full package details including diff.md text if present on disk."""
-        rows = self.list_packages_for_review(decision_filter="all", min_score=0, limit=500)
-        for item in rows:
-            if int(item["package_id"]) == int(package_id):
-                diff_text = ""
-                diff_p = Path(item.get("diff_md_path") or "")
-                if diff_p.is_file():
-                    diff_text = diff_p.read_text(encoding="utf-8", errors="replace")
-                item["diff_md_text"] = diff_text
-                pdf_p = Path(item.get("resume_pdf_path") or "")
-                item["pdf_exists"] = pdf_p.is_file()
-                return item
-        return None
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT p.id AS package_id,
+                       p.job_id,
+                       p.match_id,
+                       p.resume_pdf_path,
+                       p.diff_md_path,
+                       p.qa_json,
+                       p.greeting,
+                       p.retry_count,
+                       p.factcheck_status,
+                       p.created_at AS package_created_at,
+                       m.score,
+                       m.reasons_json,
+                       m.gaps_json,
+                       m.strategy_json,
+                       m.model,
+                       j.source,
+                       j.company,
+                       j.title,
+                       j.cities_json,
+                       j.job_type,
+                       j.deadline,
+                       j.url,
+                       j.apply_channel,
+                       j.apply_target,
+                       j.company_logo_url,
+                       j.status AS job_status,
+                       j.jd_text,
+                       COALESCE(
+                           (SELECT d.decision FROM decisions d
+                            WHERE d.package_id = p.id
+                            ORDER BY d.id DESC LIMIT 1),
+                           'pending'
+                       ) AS decision,
+                       COALESCE(
+                           (SELECT d.reason FROM decisions d
+                            WHERE d.package_id = p.id
+                            ORDER BY d.id DESC LIMIT 1),
+                           ''
+                       ) AS decision_reason,
+                       COALESCE(
+                           (SELECT a.status FROM applications a
+                            WHERE a.package_id = p.id
+                            ORDER BY a.id DESC LIMIT 1),
+                           ''
+                       ) AS application_status
+                FROM packages p
+                JOIN matches m ON m.id = p.match_id
+                JOIN jobs j ON j.id = p.job_id
+                WHERE p.id = ?
+                LIMIT 1
+                """,
+                (int(package_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        for col in ("cities_json", "reasons_json", "gaps_json", "strategy_json", "qa_json"):
+            key = col.removesuffix("_json")
+            try:
+                item[key] = json.loads(item.get(col) or ("{}" if col in ("strategy_json", "qa_json") else "[]"))
+            except json.JSONDecodeError:
+                item[key] = {} if col in ("strategy_json", "qa_json") else []
+        diff_text = ""
+        diff_p = Path(item.get("diff_md_path") or "")
+        if diff_p.is_file():
+            diff_text = diff_p.read_text(encoding="utf-8", errors="replace")
+        item["diff_md_text"] = diff_text
+        pdf_p = Path(item.get("resume_pdf_path") or "")
+        item["pdf_exists"] = pdf_p.is_file()
+        return item
 
     def record_decision(
         self,
@@ -784,7 +890,7 @@ class Database:
         """List Stage 3/4 delivery queue rows joined with job and package paths."""
         sql = """
             SELECT a.*, j.company, j.title, j.cities_json, j.job_type, j.url, j.source,
-                   j.apply_channel, j.apply_target, j.deadline, j.jd_text,
+                   j.apply_channel, j.apply_target, j.company_logo_url, j.deadline, j.jd_text,
                    p.resume_pdf_path, p.greeting, p.qa_json, m.score
             FROM applications a
             JOIN jobs j ON j.id = a.job_id
@@ -993,10 +1099,12 @@ class Database:
                 raw_json TEXT NOT NULL DEFAULT '{}',
                 source_tools TEXT NOT NULL DEFAULT '',
                 error_message TEXT NOT NULL DEFAULT '',
+                logo_url TEXT NOT NULL DEFAULT '',
                 checked_at TEXT NOT NULL
             )
             """
         )
+        self._ensure_column(conn, "company_verifications", "logo_url", "TEXT NOT NULL DEFAULT ''")
 
     def upsert_company_verification(self, record: dict[str, Any]) -> None:
         """Persist or refresh one enterprise background verification cache entry."""
@@ -1008,8 +1116,8 @@ class Database:
                 INSERT INTO company_verifications (
                     company_key, company_name, matched_company_name, provider,
                     reg_status, risk_level, risk_summary, tags_json, raw_json,
-                    source_tools, error_message, checked_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source_tools, error_message, logo_url, checked_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(company_key) DO UPDATE SET
                     company_name = excluded.company_name,
                     matched_company_name = excluded.matched_company_name,
@@ -1021,6 +1129,10 @@ class Database:
                     raw_json = excluded.raw_json,
                     source_tools = excluded.source_tools,
                     error_message = excluded.error_message,
+                    logo_url = CASE
+                        WHEN excluded.logo_url != '' THEN excluded.logo_url
+                        ELSE company_verifications.logo_url
+                    END,
                     checked_at = excluded.checked_at
                 """,
                 (
@@ -1035,9 +1147,104 @@ class Database:
                     json.dumps(record.get("raw") or {}, ensure_ascii=False),
                     str(record.get("source_tools") or "").strip(),
                     str(record.get("error_message") or "").strip(),
+                    str(record.get("logo_url") or "").strip(),
                     now,
                 ),
             )
+
+    def upsert_company_verifications_batch(self, records: list[dict[str, Any]]) -> int:
+        """Persist or refresh multiple company verification cache entries in one transaction."""
+        if not records:
+            return 0
+        default_now = utc_now_iso()
+        params = [
+            (
+                str(record.get("company_key") or "").strip(),
+                str(record.get("company_name") or "").strip(),
+                str(record.get("matched_company_name") or "").strip(),
+                str(record.get("provider") or "").strip(),
+                str(record.get("reg_status") or "").strip(),
+                str(record.get("risk_level") or "unknown").strip(),
+                str(record.get("risk_summary") or "").strip(),
+                json.dumps(record.get("tags") or [], ensure_ascii=False),
+                json.dumps(record.get("raw") or {}, ensure_ascii=False),
+                str(record.get("source_tools") or "").strip(),
+                str(record.get("error_message") or "").strip(),
+                str(record.get("logo_url") or "").strip(),
+                str(record.get("checked_at") or default_now),
+            )
+            for record in records
+        ]
+        with self.connect() as conn:
+            self._ensure_company_verifications_table(conn)
+            conn.executemany(
+                """
+                INSERT INTO company_verifications (
+                    company_key, company_name, matched_company_name, provider,
+                    reg_status, risk_level, risk_summary, tags_json, raw_json,
+                    source_tools, error_message, logo_url, checked_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(company_key) DO UPDATE SET
+                    company_name = excluded.company_name,
+                    matched_company_name = excluded.matched_company_name,
+                    provider = excluded.provider,
+                    reg_status = excluded.reg_status,
+                    risk_level = excluded.risk_level,
+                    risk_summary = excluded.risk_summary,
+                    tags_json = excluded.tags_json,
+                    raw_json = excluded.raw_json,
+                    source_tools = excluded.source_tools,
+                    error_message = excluded.error_message,
+                    logo_url = CASE
+                        WHEN excluded.logo_url != '' THEN excluded.logo_url
+                        ELSE company_verifications.logo_url
+                    END,
+                    checked_at = excluded.checked_at
+                """,
+                params,
+            )
+        return len(records)
+
+    def resolve_company_logo_candidates(self, company_name: str, company_key: str) -> dict[str, list[str]]:
+        """Collect candidate logo URLs and portal URLs for a company from verifications and jobs."""
+        logo_urls: list[str] = []
+        portal_urls: list[str] = []
+        seen_logos: set[str] = set()
+        seen_portals: set[str] = set()
+        with self.connect() as conn:
+            self._ensure_company_verifications_table(conn)
+            if company_key:
+                vrow = conn.execute(
+                    "SELECT logo_url FROM company_verifications WHERE company_key = ?",
+                    (company_key,),
+                ).fetchone()
+                if vrow is not None:
+                    v_logo = str(vrow["logo_url"] or "").strip()
+                    if v_logo and v_logo not in seen_logos:
+                        seen_logos.add(v_logo)
+                        logo_urls.append(v_logo)
+            if company_name:
+                jrows = conn.execute(
+                    """
+                    SELECT company_logo_url, apply_target, url
+                    FROM jobs
+                    WHERE company = ?
+                    ORDER BY id DESC
+                    LIMIT 10
+                    """,
+                    (company_name,),
+                ).fetchall()
+                for jr in jrows:
+                    j_logo = str(jr["company_logo_url"] or "").strip()
+                    if j_logo and j_logo not in seen_logos:
+                        seen_logos.add(j_logo)
+                        logo_urls.append(j_logo)
+                    for p_col in ("apply_target", "url"):
+                        p_url = str(jr[p_col] or "").strip()
+                        if p_url and p_url not in seen_portals:
+                            seen_portals.add(p_url)
+                            portal_urls.append(p_url)
+        return {"logo_urls": logo_urls, "portal_urls": portal_urls}
 
     def get_company_verification(self, company_key: str) -> dict[str, Any] | None:
         with self.connect() as conn:

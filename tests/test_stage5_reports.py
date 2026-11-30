@@ -324,7 +324,7 @@ def test_openai_compat_fallback_sync_cycle_and_progress_sync(
         sync_stages=True,
     )
     prog_data = json.loads((tmp_path / "local" / "progress_data.json").read_text(encoding="utf-8"))
-    assert prog_data["current_stage"] in {"stage6", "stage9", "stage10"}
+    assert prog_data["current_stage"] in {"stage6", "stage9", "stage10", "stage11"}
     assert all(s["state"] == "complete" for s in prog_data["stages"][:6])
     assert [s["code"] + ":" + s["state"] for s in prog_data["stages"][6:9]] == [
         "P6:complete",

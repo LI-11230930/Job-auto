@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from ..company_logo import normalize_logo_url
 from .base import compute_dedup_hash, infer_channel, split_cities
 
 NOWCODER_SEARCH_URL = "https://www.nowcoder.com/np-api/u/job/square-search"
@@ -149,6 +150,18 @@ def parse_nowcoder_payload(
         if ext_obj.get("requirements"):
             jd_parts.append(f"【任职要求】{ext_obj['requirements']}")
 
+        company_logo_url = normalize_logo_url(
+            str(
+                comp_obj.get("logo")
+                or comp_obj.get("logoUrl")
+                or comp_obj.get("companyLogo")
+                or item.get("companyLogo")
+                or item.get("logoUrl")
+                or ""
+            ),
+            base_url="https://www.nowcoder.com",
+        )
+
         jobs.append(
             {
                 "source": "nowcoder",
@@ -163,6 +176,7 @@ def parse_nowcoder_payload(
                 "apply_target": apply_target,
                 "deadline": _format_nowcoder_date(item.get("deliverEnd")),
                 "industry": industry,
+                "company_logo_url": company_logo_url,
                 "status": "active",
                 "dedup_hash": compute_dedup_hash(
                     company=company,

@@ -135,7 +135,7 @@ def test_review_workbench_flow_and_digest(tmp_path: Path, monkeypatch) -> None:
     client = TestClient(app)
 
     assert client.get("/health").status_code == 200
-    review_html = client.get("/review").text
+    review_html = client.get("/legacy").text
     assert "Job-auto · 智能求职助手 App" in review_html
     assert review_html.index("下载简历") < review_html.index("通过并加入投递队列")
     script_match = re.search(r"<script>(.*?)</script>", review_html, flags=re.DOTALL)

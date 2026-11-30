@@ -1,0 +1,561 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, CheckCircle2, Mail } from 'lucide-react'
+import { api, type AppSettingsPayload } from '../lib/api'
+import { cn } from '../lib/utils'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import type { StudioTheme } from '../App'
+
+interface SettingsViewProps {
+  onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
+  theme: StudioTheme
+  onThemeChange: (next: StudioTheme) => void
+}
+
+type SettingsSection = 'llm' | 'profile' | 'filter' | 'company' | 'notify' | 'appearance'
+
+export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProps) {
+  const [data, setData] = useState<AppSettingsPayload | null>(null)
+  const [section, setSection] = useState<SettingsSection>('llm')
+  const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
+
+  const [primaryProvider, setPrimaryProvider] = useState('gemini_interactions')
+  const [defaultModel, setDefaultModel] = useState('gemini-3.8-flash')
+  const [apiKeyInput, setApiKeyInput] = useState('')
+
+  const [major, setMajor] = useState('')
+  const [gradYear, setGradYear] = useState(2027)
+  const [primaryCities, setPrimaryCities] = useState('')
+  const [secondaryCities, setSecondaryCities] = useState('')
+  const [excludedKws, setExcludedKws] = useState('')
+
+  const [cfEnabled, setCfEnabled] = useState(true)
+  const [cfMode, setCfMode] = useState('override')
+  const [cfMinScore, setCfMinScore] = useState(60)
+
+  const [ccEnabled, setCcEnabled] = useState(true)
+  const [ccProvider, setCcProvider] = useState('free_local')
+  const [ccApiKey, setCcApiKey] = useState('')
+
+  const [notifyProvider, setNotifyProvider] = useState('app_only')
+  const [emailTo, setEmailTo] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.fetchSettings()
+      setData(res)
+      setPrimaryProvider(res.llm?.primary_provider || 'gemini_interactions')
+      setDefaultModel(res.llm?.default_model || 'gemini-3.8-flash')
+      setMajor(res.profile?.major || '')
+      setGradYear(Number(res.profile?.graduation_year || 2027))
+      setPrimaryCities((res.preferences?.primary_cities ?? []).join(', '))
+      setSecondaryCities((res.preferences?.secondary_cities ?? []).join(', '))
+      setExcludedKws((res.preferences?.excluded_keywords ?? []).join(', '))
+      setCfEnabled(Boolean(res.preferences?.custom_filter?.enabled))
+      setCfMode(res.preferences?.custom_filter?.mode || 'override')
+      setCfMinScore(Number(res.preferences?.custom_filter?.min_display_score ?? 60))
+      setCcEnabled(Boolean(res.company_check?.enabled))
+      setCcProvider(res.company_check?.provider || 'free_local')
+      setNotifyProvider(res.notifications?.provider || 'app_only')
+      setEmailTo(res.notifications?.email_to || '')
+      setDirty(false)
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '读取设置失败', 'error')
+    }
+  }, [onToast])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const payload: Record<string, unknown> = {
+        llm: {
+          primary_provider: primaryProvider,
+          default_model: defaultModel,
+          ...(apiKeyInput.trim() ? { api_key: apiKeyInput.trim() } : {}),
+        },
+        profile: {
+          major,
+          graduation_year: gradYear,
+        },
+        preferences: {
+          primary_cities: primaryCities,
+          secondary_cities: secondaryCities,
+          excluded_keywords: excludedKws,
+          custom_filter: {
+            enabled: cfEnabled,
+            mode: cfMode,
+            min_display_score: cfMinScore,
+          },
+        },
+        company_check: {
+          enabled: ccEnabled,
+          provider: ccProvider,
+          ...(ccApiKey.trim() ? { api_key: ccApiKey.trim() } : {}),
+        },
+        notifications: {
+          provider: notifyProvider,
+          email_to: emailTo,
+        },
+      }
+      await api.saveSettings(payload)
+      setApiKeyInput('')
+      setCcApiKey('')
+      setDirty(false)
+      onToast('配置已安全保存至本地 YAML 与 .env', 'ok')
+      await load()
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '保存失败', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const tabs: { id: SettingsSection; label: string; icon: typeof Cpu }[] = [
+    { id: 'llm', label: 'AI 引擎', icon: Cpu },
+    { id: 'profile', label: '求职画像', icon: UserCheck },
+    { id: 'filter', label: '筛选规则', icon: SlidersHorizontal },
+    { id: 'company', label: '企业背调', icon: ShieldCheck },
+    { id: 'notify', label: '通知提醒', icon: BellRing },
+    { id: 'appearance', label: '外观主题', icon: Palette },
+  ]
+
+  const llmPresets = data?.llm_presets ?? []
+  const ccPresets = data?.company_check_presets ?? []
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-[900px] flex-col items-center gap-4 overflow-hidden">
+      {/* Top Centered Instrument Dial */}
+      <nav
+        aria-label="设置仪器舱分段"
+        className="reveal-block flex flex-wrap items-center justify-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shrink-0"
+      >
+        {tabs.map((t) => {
+          const Icon = t.icon
+          const active = section === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSection(t.id)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium cursor-pointer',
+                active
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]',
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* Center Modular Instrument Card */}
+      <section
+        className="reveal-block flex-1 min-h-0 w-full overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5"
+        style={{ animationDelay: '70ms' }}
+      >
+        {/* 1. AI 引擎 */}
+        {section === 'llm' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">AI 大模型路由与本地密钥</h2>
+                <p className="text-[12px] text-[var(--text-secondary)]">密钥仅隔离保存在本机 .env 中，界面回显自动脱敏</p>
+              </div>
+              <Badge tone={data?.llm?.api_key_set ? 'pass' : 'warn'}>
+                {data?.llm?.api_key_set ? `已配置 (${data.llm.api_key_masked})` : '未配置密钥'}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {llmPresets.map((p) => {
+                const selected = primaryProvider === p.id
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setPrimaryProvider(p.id)
+                      if (p.default_model) setDefaultModel(p.default_model)
+                      setDirty(true)
+                    }}
+                    className={cn(
+                      'flex items-center justify-between rounded-2xl border p-4 text-left cursor-pointer',
+                      selected
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]',
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{p.label}</div>
+                      <div className="mt-0.5 font-mono-num text-[11.5px] text-[var(--text-muted)]">
+                        {p.default_model || 'custom-model'}
+                      </div>
+                    </div>
+                    <Badge tone={selected ? 'signal' : 'neutral'}>{selected ? '主力引擎' : '切换'}</Badge>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">主力模型 ID</label>
+                <input
+                  value={defaultModel}
+                  onChange={(e) => { setDefaultModel(e.target.value); setDirty(true) }}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">更新 API Key（留空保持不变）</label>
+                <input
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => { setApiKeyInput(e.target.value); setDirty(true) }}
+                  placeholder="sk-... 或 AIza..."
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  const res = await api.testLlm()
+                  onToast(res.message || res.error || '大模型测试完成', res.status === 'ok' ? 'ok' : 'error')
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : '连通测试失败', 'error')
+                }
+              }}
+            >
+              测试大模型连通性
+            </Button>
+          </div>
+        )}
+
+        {/* 2. 求职画像 */}
+        {section === 'profile' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">求职画像与投递城市偏好</h2>
+                <p className="text-[12px] text-[var(--text-secondary)]">用于初筛打分、岗位城市匹配与简历关键词重排</p>
+              </div>
+              <Badge tone={data?.master?.loaded ? 'pass' : 'warn'}>
+                {data?.master?.loaded ? `Master ${data.master.version_tag}` : '尚未导入 Master 简历'}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">专业 / 核心方向</label>
+                <input
+                  value={major}
+                  onChange={(e) => { setMajor(e.target.value); setDirty(true) }}
+                  placeholder="例如：信息管理与信息系统"
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">预计毕业年份</label>
+                <input
+                  type="number"
+                  value={gradYear}
+                  onChange={(e) => { setGradYear(Number(e.target.value)); setDirty(true) }}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">首选目标城市（逗号分隔）</label>
+                <input
+                  value={primaryCities}
+                  onChange={(e) => { setPrimaryCities(e.target.value); setDirty(true) }}
+                  placeholder="北京, 上海, 深圳"
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">备选城市（逗号分隔）</label>
+                <input
+                  value={secondaryCities}
+                  onChange={(e) => { setSecondaryCities(e.target.value); setDirty(true) }}
+                  placeholder="杭州, 成都, 广州"
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11.5px] text-[var(--text-muted)]">全局排除关键词（逗号分隔）</label>
+                <input
+                  value={excludedKws}
+                  onChange={(e) => { setExcludedKws(e.target.value); setDirty(true) }}
+                  placeholder="销售, 电销, 驻场"
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3. 筛选规则 */}
+        {section === 'filter' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">自定义筛选引擎</h2>
+                <p className="text-[12px] text-[var(--text-secondary)]">实时作用于审阅台队列、全库信号光谱与云端中继筛选</p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfEnabled}
+                  onChange={(e) => { setCfEnabled(e.target.checked); setDirty(true) }}
+                  className="accent-[var(--accent)]"
+                />
+                启用全局筛选
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">评分融合模式</label>
+                <select
+                  value={cfMode}
+                  onChange={(e) => { setCfMode(e.target.value); setDirty(true) }}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                >
+                  <option value="override">仅按自定义规则得分排序</option>
+                  <option value="blend">AI 评分与自定义规则加权融合</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">最低展示阈值分</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={cfMinScore}
+                  onChange={(e) => { setCfMinScore(Number(e.target.value)); setDirty(true) }}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-[12px] text-[var(--text-secondary)]">
+              当前规则状态：{cfEnabled ? `已启用（${cfMode === 'override' ? '规则覆盖排序' : '混合加权'}，最低 ${cfMinScore} 分）` : '已关闭（展示全部有效在招岗位）'}
+            </div>
+          </div>
+        )}
+
+        {/* 4. 企业背调 */}
+        {section === 'company' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">企业工商背调与风控拦截</h2>
+                <p className="text-[12px] text-[var(--text-secondary)]">默认启用免费两层核验（央国企/巨潮A股 + 中小企风控与官网 Logo 探测）</p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ccEnabled}
+                  onChange={(e) => { setCcEnabled(e.target.checked); setDirty(true) }}
+                  className="accent-[var(--accent)]"
+                />
+                启用背调
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {ccPresets.map((p) => {
+                const selected = ccProvider === p.id
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => { setCcProvider(p.id); setDirty(true) }}
+                    className={cn(
+                      'rounded-2xl border p-3.5 text-left cursor-pointer',
+                      selected
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--text-primary)]">{p.label}</span>
+                      {selected && <Badge tone="signal">当前</Badge>}
+                    </div>
+                    {p.hint && <p className="mt-1 text-[11px] leading-snug text-[var(--text-muted)]">{p.hint}</p>}
+                  </button>
+                )
+              })}
+            </div>
+
+            {ccProvider !== 'free_local' && ccProvider !== 'none' && (
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">第三方背调 MCP Token（留空保持不变）</label>
+                <input
+                  type="password"
+                  value={ccApiKey}
+                  onChange={(e) => { setCcApiKey(e.target.value); setDirty(true) }}
+                  placeholder={data?.company_check?.api_key_masked || '输入 Bearer Token'}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                />
+              </div>
+            )}
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  const res = await api.testCompanyCheck()
+                  onToast(res.message || res.error || '背调连通测试完成', res.status === 'ok' ? 'ok' : 'error')
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : '背调测试失败', 'error')
+                }
+              }}
+            >
+              测试背调引擎连通性
+            </Button>
+          </div>
+        )}
+
+        {/* 5. 通知提醒 */}
+        {section === 'notify' && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">消息推送与邮件降级策略</h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">优先使用桌面系统原生通知与消息中心，按需开启邮箱降级</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                ['app_only', '仅独立 App 通知', '零打扰，纯桌面弹窗与消息流'],
+                ['app_first', 'App 优先 + 邮箱兜底', 'App 离线时自动发送每日邮件'],
+                ['email_only', '仅邮件简报', '每次同步后发送 HTML 求职简报'],
+              ].map(([id, title, hint]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => { setNotifyProvider(id); setDirty(true) }}
+                  className={cn(
+                    'rounded-2xl border p-3.5 text-left cursor-pointer',
+                    notifyProvider === id
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  <div className="text-[13px] font-semibold text-[var(--text-primary)]">{title}</div>
+                  <div className="mt-1 text-[11px] text-[var(--text-muted)]">{hint}</div>
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label className="text-[11.5px] text-[var(--text-muted)]">接收简报邮箱</label>
+              <input
+                type="email"
+                value={emailTo}
+                onChange={(e) => { setEmailTo(e.target.value); setDirty(true) }}
+                placeholder="name@example.com"
+                className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+              />
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  const res = await api.testEmail()
+                  onToast(res.error ? res.error : '测试邮件已发出', res.status === 'ok' ? 'ok' : 'error')
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : '邮件测试失败', 'error')
+                }
+              }}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              发送测试邮件
+            </Button>
+          </div>
+        )}
+
+        {/* 6. 外观主题 */}
+        {section === 'appearance' && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">空间外观与低饱和双主题</h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">点击下方任意画布卡片即时切换，轨道线条与底色已针对双模式自动适配对比度</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                onClick={() => onThemeChange('dark')}
+                className={cn(
+                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#0B0E14] text-[#ECEEF2]',
+                  theme === 'dark' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-white/15',
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[14px] font-semibold">深色矿石模式</span>
+                  {theme === 'dark' && <CheckCircle2 className="h-4 w-4 text-[#687BB8]" />}
+                </div>
+                <p className="mt-1 text-[11.5px] text-[#9AA3B2]">#0B0E14 沉稳矿石炭黑 + 灰调板岩蓝与鼠尾草绿</p>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-[#13161E] p-2.5">
+                  <span className="h-2.5 w-10 rounded-full bg-[#687BB8]" />
+                  <span className="h-2.5 w-6 rounded-full bg-[#4B9B7E]" />
+                  <span className="h-2.5 w-4 rounded-full bg-[#C49552]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onThemeChange('light')}
+                className={cn(
+                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#E6EAF1] text-[#18202C]',
+                  theme === 'light' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-slate-300',
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[14px] font-semibold">浅色制图模式</span>
+                  {theme === 'light' && <CheckCircle2 className="h-4 w-4 text-[#44588E]" />}
+                </div>
+                <p className="mt-1 text-[11.5px] text-[#505A6B]">#E6EAF1 灰白制图底色 + 深靛轨道线，高对比清晰可辨</p>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white p-2.5">
+                  <span className="h-2.5 w-10 rounded-full bg-[#44588E]" />
+                  <span className="h-2.5 w-6 rounded-full bg-[#2F7A5F]" />
+                  <span className="h-2.5 w-4 rounded-full bg-[#A47330]" />
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Bottom Floating Save Bar */}
+      <div
+        className="reveal-block flex w-full items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 shrink-0"
+        style={{ animationDelay: '120ms' }}
+      >
+        <span className="text-[12px] text-[var(--text-secondary)]">
+          {dirty ? '有未保存的本地配置修改' : '当前配置已与本机 YAML / .env 同步'}
+        </span>
+        <Button variant="signal" size="sm" disabled={saving} onClick={() => void handleSave()}>
+          <Save className="h-3.5 w-3.5" />
+          {saving ? '保存中...' : '保存本地配置'}
+        </Button>
+      </div>
+    </div>
+  )
+}

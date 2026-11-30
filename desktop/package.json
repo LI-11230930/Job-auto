@@ -45,6 +45,10 @@
         "to": "backend"
       },
       {
+        "from": "../frontend/dist",
+        "to": "frontend/dist"
+      },
+      {
         "from": "../extensions",
         "to": "extensions",
         "filter": [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -89,15 +90,24 @@ def _run_public_sync_step(db: Database, cfg: UserConfig) -> dict[str, Any]:
             ),
             CiicZhaopinPublicAdapter(max_pages=2, exclude_social=exclude_social),
         )
-        for adapter in adapters:
+
+        def _fetch_adapter(adapter: Any) -> tuple[str, list[dict[str, Any]], Exception | None]:
             try:
-                rows = list(adapter.fetch_jobs())
-                step["sources"][adapter.source_name] = {
-                    "fetched": len(rows),
-                    **db.upsert_jobs(rows),
-                }
+                return adapter.source_name, list(adapter.fetch_jobs()), None
             except (httpx.HTTPError, OSError, ValueError) as exc:  # pragma: no cover - defensive network guard
-                step["errors"].append(f"{adapter.source_name}: {exc}")
+                return adapter.source_name, [], exc
+
+        with ThreadPoolExecutor(max_workers=min(4, len(adapters))) as pool:
+            fetched_results = list(pool.map(_fetch_adapter, adapters))
+
+        for source_name, rows, exc in fetched_results:
+            if exc is not None:
+                step["errors"].append(f"{source_name}: {exc}")
+                continue
+            step["sources"][source_name] = {
+                "fetched": len(rows),
+                **db.upsert_jobs(rows),
+            }
 
     step["expired_archived"] = db.archive_expired_jobs()["archived"]
     return step

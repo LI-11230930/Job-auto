@@ -112,9 +112,9 @@ function httpRequest(url, method = 'GET', timeoutMs = 1500) {
   });
 }
 
-async function isBackendReady() {
+async function isBackendReady(timeoutMs = 220) {
   try {
-    const res = await httpRequest(`${BASE_URL}/health`, 'GET', 1200);
+    const res = await httpRequest(`${BASE_URL}/health`, 'GET', timeoutMs);
     return res.status >= 200 && res.status < 300;
   } catch {
     return false;
@@ -209,12 +209,17 @@ async function ensureSidecarRunning() {
     sidecarProc = null;
   });
 
-  const deadline = Date.now() + 25000;
+  const startedMs = Date.now();
+  const deadline = startedMs + 25000;
+  let pollCount = 0;
   while (Date.now() < deadline) {
     if (await isBackendReady()) {
+      appendLog(`[sidecar ready] in ${Date.now() - startedMs}ms (polls=${pollCount + 1})\n`);
       return true;
     }
-    await new Promise((r) => setTimeout(r, 350));
+    const delayMs = pollCount < 15 ? 80 : (pollCount < 35 ? 150 : 250);
+    pollCount += 1;
+    await new Promise((r) => setTimeout(r, delayMs));
   }
   return false;
 }
@@ -493,13 +498,14 @@ async function createWindow(initialPath = '/review') {
     mainWindow = null;
   });
 
+  const sidecarPromise = ensureSidecarRunning();
   const splashFile = path.join(__dirname, 'splash.html');
   if (fs.existsSync(splashFile)) {
     await mainWindow.loadFile(splashFile);
   } else {
     await mainWindow.loadURL(buildLoadingHtml());
   }
-  const ready = await ensureSidecarRunning();
+  const ready = await sidecarPromise;
   if (ready && mainWindow && !mainWindow.isDestroyed()) {
     await mainWindow.loadURL(`${BASE_URL}${initialPath}`);
     syncOptimisticCache();
