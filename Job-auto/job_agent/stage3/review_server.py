@@ -93,7 +93,7 @@ def create_review_app(
             cached_stems=cached_stems,
         )
 
-    app = FastAPI(title="Job-auto Stage 3 Review Workbench", version="1.5.0-demo")
+    app = FastAPI(title="Job-auto Workbench API", version="1.8.0")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -409,7 +409,7 @@ def create_review_app(
         )
         return {"status": "ok", **res}
 
-    def _resolve_v3_dist_dir() -> Path:
+    def _resolve_frontend_dist_dir() -> Path:
         for base in (get_code_root(), root, Path(__file__).resolve().parents[3]):
             cand = base / "frontend" / "dist"
             if (cand / "index.html").is_file():
@@ -425,7 +425,7 @@ def create_review_app(
     @app.get("/", response_class=HTMLResponse)
     @app.get("/review", response_class=HTMLResponse)
     def review_page() -> HTMLResponse:
-        dist_dir = _resolve_v3_dist_dir()
+        dist_dir = _resolve_frontend_dist_dir()
         index_file = dist_dir / "index.html"
         if index_file.is_file():
             return HTMLResponse(
@@ -435,24 +435,24 @@ def create_review_app(
         importlib.reload(_workbench_ui_mod)
         return HTMLResponse(_workbench_ui_mod.REVIEW_HTML, headers={"Cache-Control": "no-store"})
 
-    @app.get("/v3", response_class=HTMLResponse)
-    @app.get("/v3/", response_class=HTMLResponse)
-    def v3_preview_page() -> HTMLResponse:
-        dist_dir = _resolve_v3_dist_dir()
+    @app.get("/app", response_class=HTMLResponse)
+    @app.get("/app/", response_class=HTMLResponse)
+    def spa_entry_page() -> HTMLResponse:
+        dist_dir = _resolve_frontend_dist_dir()
         index_file = dist_dir / "index.html"
         if not index_file.is_file():
             raise HTTPException(
                 status_code=404,
-                detail="Frontend v3 bundle not built yet. Run `npm run build` inside frontend/.",
+                detail="Frontend bundle not built yet. Run `npm run build` inside frontend/.",
             )
         return HTMLResponse(
             index_file.read_text(encoding="utf-8"),
             headers={"Cache-Control": "no-store"},
         )
 
-    @app.get("/v3/assets/{asset_path:path}")
-    def v3_preview_asset(asset_path: str) -> FileResponse:
-        assets_dir = (_resolve_v3_dist_dir() / "assets").resolve()
+    @app.get("/app/assets/{asset_path:path}")
+    def spa_asset(asset_path: str) -> FileResponse:
+        assets_dir = (_resolve_frontend_dist_dir() / "assets").resolve()
         target = (assets_dir / asset_path).resolve()
         if not target.is_relative_to(assets_dir) or not target.is_file():
             raise HTTPException(status_code=404, detail="Asset not found")

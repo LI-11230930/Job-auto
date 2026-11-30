@@ -34,12 +34,14 @@
 
 ## Key Features
 
-1. **Five Dedicated Workspaces (Slim Rail Navigation)**
-   - **`Review`**: Filter roles by track (`All` / `Campus` / `Intern`) and decision state (`Pending` / `Approved` / `Later` / `Rejected`). View transparent match breakdowns (`reasons`), gap warnings (`gaps`), an embedded single-page tailored PDF preview, fact-check diffs against the original JD, and ready-to-copy greeting/QA talking points.
-   - **`Inbox`**: Full-width compact notification strip and system tray alerts with **App-first + desktop/mobile push priority** and automatic email fallback on failure (`auto_fallback_to_email`).
-   - **`Queue & Calendar`**: Toggle seamlessly between full-width list rows, a 4-column **Kanban** board, and a **Monthly Deadline Calendar View**, plus one-click export for browser autofill bundles.
-   - **`Insights`**: Application funnel metrics, upcoming deadline countdowns, and weekly review summaries.
-   - **`Settings`**: Left-sidebar accordion panel to configure LLM providers, Cloudflare Worker E2EE relay, notification channels, master resume import, job preferences, and system health diagnostics.
+1. **Six Spatial Workspaces (Orbital Hub + Adaptive Dark/Light Themes)**
+   - **`Hub`**: Launches into an orbital overview of all six modules around a live telemetry core with magnetic hover focus, smooth vertical transitions, `Esc` quick return, and Dark/Light theme switching.
+   - **`Review`**: Centered single-page A4 tailored PDF lightbox paired with an AI Match Lens (`reasons`, `gaps`, fact-check diff, and greeting QA) plus a bottom filmstrip switcher and keyboard triage (`A` Approve / `L` Later / `R` Skip).
+   - **`Data`**: Full-library job signal spectrum, multi-source filters, cached company logo badges, and one-click local/MCP company background checks.
+   - **`Queue`**: Deadline horizon bar and 4-stage horizontal application journey tracks (`Pending -> Applied -> Written Test -> Interview/Offer`) with one-click Edge portal launch and autofill bundle export.
+   - **`Insights`**: Horizontal conversion river, per-stage bottleneck diagnostics, deadline alerts, and keyword exclusion tuning from skipped roles.
+   - **`Inbox`**: Editorial notification stream and system tray alerts with **App-first + desktop/mobile push priority** and automatic email fallback.
+   - **`Settings`**: Centered 6-tab instrument console (`AI Engine`, `Profile`, `Filter Rules`, `Company Check`, `Notifications`, `Appearance`) with secrets isolated strictly in local `.env`.
 
 2. **Flexible Model Routing & Zero-Hallucination Fact Checking**
    - Freely switch between **Google Gemini**, **DeepSeek / OpenAI-compatible APIs**, and **local Ollama**.
@@ -63,22 +65,32 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/01_review_workbench.png" alt="Review Workbench with Single-Page Tailored PDF" /><br/>
-      <sub><strong>1. Review Workbench:</strong> Match evidence, gap alerts, approval actions & embedded 1-page PDF</sub>
+      <img src="assets/screenshots/01_home_hub.png" alt="Orbital Hub with Live Telemetry Core" /><br/>
+      <sub><strong>1. Orbital Hub:</strong> Six spatial modules with magnetic hover focus, live telemetry core & Dark/Light themes</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/02_queue_calendar.png" alt="Application Queue & Monthly Deadline Calendar" /><br/>
-      <sub><strong>2. Queue & Calendar:</strong> Full-width list, 4-column Kanban & monthly deadline calendar</sub>
+      <img src="assets/screenshots/02_review_workbench.png" alt="Review Workbench with Single-Page Tailored PDF Lightbox" /><br/>
+      <sub><strong>2. Review Workbench:</strong> Centered A4 tailored PDF lightbox, AI match lens & bottom filmstrip switcher</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/03_settings_relay.png" alt="Settings Center: Model Switching & E2EE Cloud Relay" /><br/>
-      <sub><strong>3. Settings Center:</strong> Gemini / DeepSeek / Ollama switching & E2EE cloud relay config</sub>
+      <img src="assets/screenshots/03_data_dashboard.png" alt="Data Overview & Signal Spectrum" /><br/>
+      <sub><strong>3. Data Overview:</strong> Full-library signal spectrum, multi-source filters & one-click company risk check</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/04_relay_mobile.png" alt="Zero-Knowledge Mobile Reviewer via WebCrypto AES-256-GCM" /><br/>
-      <sub><strong>4. E2EE Mobile Reviewer:</strong> Browser WebCrypto decryption & instant approve/defer/reject</sub>
+      <img src="assets/screenshots/04_queue_tracks.png" alt="Application Queue & Deadline Horizon" /><br/>
+      <sub><strong>4. Application Queue:</strong> Deadline horizon strip, 4-stage journey tracks & one-click Edge launch</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/05_insights_river.png" alt="Insights & Conversion River" /><br/>
+      <sub><strong>5. Insights:</strong> Horizontal conversion river, stage diagnostics & exclusion keyword tuning</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/06_settings_console.png" alt="6-Tab Instrument Settings Console" /><br/>
+      <sub><strong>6. Settings Console:</strong> Multi-model routing, profile preferences, company checks & appearance</sub>
     </td>
   </tr>
 </table>
@@ -102,8 +114,9 @@
 git clone https://github.com/LI-11230930/Job-auto.git
 cd Job-auto
 ```
-For local Windows development, launch `start.bat` (initializes `.venv` automatically and starts the Electron dev shell). To rebuild the full zero-dependency `.exe` locally:
+For local Windows development, build the frontend bundle first (`cd frontend && npm ci && npm run build`), then launch `start.bat` (initializes `.venv` automatically and starts the Electron dev shell). To rebuild the full zero-dependency `.exe` locally:
 ```bash
+cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
 cd desktop && npm install && npx electron-builder --win portable nsis --publish never
 ```
@@ -175,7 +188,8 @@ With the Python package installed (`python -m job_agent.cli <subcommand>`):
 
 ```text
 Job-auto/
-├── Job-auto/                   # Core Python backend (sources, Stage 1-5 pipeline, FastAPI & UI)
+├── Job-auto/                   # Core Python backend (sources, Stage 1-5 pipeline, FastAPI API)
+├── frontend/                   # React + TypeScript + Tailwind SPA workbench (built via Vite to frontend/dist)
 ├── desktop/                    # Electron desktop shell, tray, splash, icons & PyInstaller/NSIS builders
 │   ├── assets/                 # App icons (icon.png / icon.ico / icon.svg)
 │   ├── main.js / preload.js / splash.html / build_backend.py

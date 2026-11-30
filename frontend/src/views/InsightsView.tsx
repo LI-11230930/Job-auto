@@ -112,7 +112,7 @@ export function InsightsView({ onToast, onQuickAction }: InsightsViewProps) {
         {/* SVG Flowing River Ribbon */}
         <svg viewBox="0 0 1100 84" className="w-full h-[76px]">
           <defs>
-            <linearGradient id="v5RiverGrad" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id="conversionRiverGrad" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.72" />
               <stop offset="55%" stopColor="var(--info)" stopOpacity="0.74" />
               <stop offset="100%" stopColor="var(--emerald)" stopOpacity="0.82" />
@@ -120,7 +120,7 @@ export function InsightsView({ onToast, onQuickAction }: InsightsViewProps) {
           </defs>
           <path
             d="M 10,8 C 220,8 300,25 450,25 C 620,25 700,21 860,21 C 980,21 1030,27 1090,27 L 1090,57 C 1030,57 980,63 860,63 C 700,63 620,59 450,59 C 300,59 220,76 10,76 Z"
-            fill="url(#v5RiverGrad)"
+            fill="url(#conversionRiverGrad)"
           />
         </svg>
 

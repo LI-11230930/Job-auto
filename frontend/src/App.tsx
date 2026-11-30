@@ -31,7 +31,7 @@ export default function App() {
 
   const [theme, setTheme] = useState<StudioTheme>(() => {
     try {
-      const saved = localStorage.getItem('job_auto_v4_theme')
+      const saved = localStorage.getItem('job_auto_theme')
       return saved === 'light' ? 'light' : 'dark'
     } catch {
       return 'dark'
@@ -61,7 +61,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
-      localStorage.setItem('job_auto_v4_theme', theme)
+      localStorage.setItem('job_auto_theme', theme)
     } catch {
       // ignore storage errors
     }
@@ -234,7 +234,7 @@ export default function App() {
                 Job-auto
                 <span className="inline-flex h-1.5 w-1.5 rounded-full bg-[var(--emerald)]" title="本地离线 · 零第三方统计" />
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">Quiet Mineral · Precision Astrolabe</div>
+              <div className="text-[11px] text-[var(--text-muted)]">本地优先 · 智能求职桌面工作台</div>
             </div>
           </div>
 

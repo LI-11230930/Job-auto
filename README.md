@@ -34,12 +34,14 @@
 
 ## 核心特性
 
-1. **五大独立工作区（Slim Rail 极简导航）**
-   - **`📄 审阅`（Workbench）**：左侧按批次（全部 / 秋招校招 / 实习）与状态（待审核 / 已通过 / 暂缓 / 已拒绝）筛选；右侧集中展示匹配得分拆解（`reasons`）、硬条件/短板提示（`gaps`）、内嵌单页定制简历 PDF 预览、事实核验对照与网申首句话术 QA。
-   - **`🔔 消息`（Inbox）**：全宽紧凑消息中心与桌面托盘通知，支持 **App 消息中心 + 桌面/手机推送优先，异常自动回退邮件提醒**。
-   - **`📋 看板`（Queue & Calendar）**：全宽投递进度列表、四列状态看板（待投递 / 已投递 / 笔试面试 / Offer 或归档）与 **月度截止日程日历视图** 一键切换，并可导出官网自动预填数据包。
-   - **`📊 复盘`（Insights）**：投递转化漏斗、近期截止预警和周报复盘。
-   - **`⚙️ 设置`（Settings）**：可视化配置大模型、云端零知识加密中转、通知策略、主简历档案导入、求职偏好以及系统连通性自检。
+1. **六大独立空间工作区（星轨中枢入口 + 双主题自适应）**
+   - **星轨中枢入口（Hub）**：启动即呈现六大核心模块与中央实时态势仪，支持磁吸悬停聚光、垂直沉降/浮现转场、`Esc` 快速回退，以及深色矿石 / 浅色制图双主题一键切换。
+   - **`📄 审阅台`（Review）**：策展式居中 A4 单页定制简历灯箱 + 右侧 AI 匹配透镜（得分拆解 `reasons`、短板提示 `gaps`、事实核验对照与网申 QA）+ 底部胶片式切岗栏与快捷键审批（`A` 通过 / `L` 暂缓 / `R` 跳过）。
+   - **`📡 数据全景`（Data）**：全库岗位信号光谱带、多源筛选（校招/实习/在招/来源）、企业 Logo 自动识别与缓存，以及一键触发免费企业风控背调。
+   - **`📋 投递管线`（Queue）**：顶部截止地平线提醒 + 横向四阶段投递旅程轨（待提交 -> 已投递 -> 笔试中 -> 面试/Offer），支持一键唤起 Edge 直达网申与填表包导出。
+   - **`📊 复盘洞察`（Insights）**：横向求职转化长河、分阶段瓶颈诊断、临期预警以及基于跳过记录的排除词磁吸调优。
+   - **`🔔 消息中心`（Inbox）**：编辑流式通知与桌面托盘提醒，支持 **App 消息中心 + 桌面/手机推送优先，异常自动回退邮件提醒**。
+   - **`⚙️ 系统设置`（Settings）**：居中六分段仪器舱（AI 引擎 / 求职画像 / 筛选规则 / 企业背调 / 通知提醒 / 外观主题），密钥仅隔离写入本机 `.env`。
 2. **多模型自由切换 · 严格事实核验（零虚构）**
    - 支持 **Google Gemini**、**DeepSeek / OpenAI 兼容接口** 与 **本地 Ollama** 自由切换。
    - 内置事实锚点核验约束：针对不同岗位自动重排亮点、生成专属一页式 PDF，但不虚构未获得的证书、成绩或实习经历。
@@ -59,22 +61,32 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/01_review_workbench.png" alt="审阅工作台与单页定制简历 PDF 预览" /><br/>
-      <sub><strong>1. 审阅工作台（Review）：</strong>匹配依据、风险提示、审核决策与内嵌单页 PDF 预览</sub>
+      <img src="assets/screenshots/01_home_hub.png" alt="星轨中枢入口与实时态势仪" /><br/>
+      <sub><strong>1. 星轨中枢入口（Hub）：</strong>六大空间板块磁吸聚光、中央实时态势仪与深/浅双主题切换</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/02_queue_calendar.png" alt="投递进度看板与月度截止日程日历视图" /><br/>
-      <sub><strong>2. 投递看板（Queue）：</strong>支持列表、四列看板（Kanban）与月度截止日历视图</sub>
+      <img src="assets/screenshots/02_review_workbench.png" alt="审阅工作台与 A4 单页定制简历灯箱" /><br/>
+      <sub><strong>2. 审阅台（Review）：</strong>居中 A4 定制简历灯箱、AI 匹配透镜与底部胶片式切岗</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/03_settings_relay.png" alt="可视化设置中心：AI 模型切换与云端零知识加密中转" /><br/>
-      <sub><strong>3. 设置中心（Settings）：</strong>支持 Gemini / DeepSeek / Ollama 与云中转配置</sub>
+      <img src="assets/screenshots/03_data_dashboard.png" alt="岗位数据全景与信号光谱带" /><br/>
+      <sub><strong>3. 数据全景（Data）：</strong>全库信号光谱、多维筛选、企业图标识别与一键企业背调</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/04_relay_mobile.png" alt="零知识加密手机审阅端（WebCrypto AES-256-GCM）" /><br/>
-      <sub><strong>4. 零知识手机审阅端：</strong>浏览器端 WebCrypto 实时解密、快捷通过/暂缓/拒绝</sub>
+      <img src="assets/screenshots/04_queue_tracks.png" alt="投递管线与截止地平线" /><br/>
+      <sub><strong>4. 投递管线（Queue）：</strong>顶部截止地平线、横向四阶段进度轨与 Edge 一键直达</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/05_insights_river.png" alt="复盘洞察与横向求职转化长河" /><br/>
+      <sub><strong>5. 复盘洞察（Insights）：</strong>横向转化长河、分阶段瓶颈诊断与排除词调优</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/06_settings_console.png" alt="六分段仪器舱设置中心" /><br/>
+      <sub><strong>6. 系统设置（Settings）：</strong>多模型路由、求职画像、企业背调与外观主题可视化配置</sub>
     </td>
   </tr>
 </table>
@@ -98,8 +110,9 @@
 git clone https://github.com/LI-11230930/Job-auto.git
 cd Job-auto
 ```
-Windows 本机开发调试可直接运行 `start.bat`（自动初始化 `.venv` 并以 Electron 源码模式启动）；如需本地重新打包完整独立 `.exe`，可执行：
+Windows 本机开发调试需先构建前端静态资源（`cd frontend && npm ci && npm run build`），随后可直接运行 `start.bat`（自动初始化 `.venv` 并以 Electron 源码模式启动）；如需本地重新打包完整独立 `.exe`，可执行：
 ```bash
+cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
 cd desktop && npm install && npx electron-builder --win portable nsis --publish never
 ```
@@ -178,7 +191,8 @@ cd desktop && npm install && npx electron-builder --win portable nsis --publish 
 
 ```text
 Job-auto/
-├── Job-auto/                   # Python 核心引擎包（采集、Stage1/2/3/4、AI 调度、Web 服务与 UI）
+├── Job-auto/                   # Python 核心引擎包（采集、Stage1/2/3/4、AI 调度、Web API）
+├── frontend/                   # React + TypeScript + Tailwind 前端工作台（Vite 构建至 frontend/dist）
 ├── desktop/                    # Electron 桌面壳、系统托盘、闪屏页、图标资源与打包配置
 │   ├── assets/                 # App 图标（icon.png / icon.ico / icon.svg）
 │   ├── main.js / preload.js / splash.html / build_backend.py

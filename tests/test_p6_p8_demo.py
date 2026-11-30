@@ -1,4 +1,4 @@
-"""Tests for P6-P8 Demo features: Scheme I UI, Lazy CLI, Zero-Config Demo Seed, and Pluggable E2EE Cloud Relay."""
+"""Tests for desktop workbench features: lazy CLI, zero-config demo seed, and pluggable E2EE cloud relay."""
 
 from __future__ import annotations
 

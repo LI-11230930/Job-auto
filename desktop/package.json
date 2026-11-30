@@ -1,7 +1,7 @@
 {
   "name": "job-auto-desktop",
   "version": "1.8.0",
-  "description": "Job-auto Out-of-the-Box Desktop App (Scheme I Arc-Plum UI + Lazy Python Sidecar + Collector Extension)",
+  "description": "Job-auto Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

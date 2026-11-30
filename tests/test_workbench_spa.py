@@ -1,4 +1,4 @@
-"""Contract tests for the v5 Astrolabe React SPA cutover on /, /review, /v3, and /legacy."""
+"""Contract tests for the React SPA workbench routes on /, /review, /app, and /legacy."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from job_agent.demo_seed import seed_demo_workspace
 from job_agent.stage3.review_server import create_review_app
 
 
-def test_v5_astrolabe_spa_routes_assets_and_zero_telemetry(
+def test_workbench_spa_routes_assets_and_zero_telemetry(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setenv("JOB_AUTO_ROOT", str(tmp_path))
@@ -27,14 +27,14 @@ def test_v5_astrolabe_spa_routes_assets_and_zero_telemetry(
     dist_index = Path(__file__).resolve().parents[1] / "frontend" / "dist" / "index.html"
     assert dist_index.is_file(), "frontend/dist/index.html must be built before running route tests"
 
-    for route in ("/", "/review", "/v3"):
+    for route in ("/", "/review", "/app"):
         resp = client.get(route)
         assert resp.status_code == 200
         assert '<div id="root"></div>' in resp.text
-        assert "/v3/assets/" in resp.text
+        assert "/app/assets/" in resp.text
 
     # Verify all referenced JS/CSS assets resolve cleanly with 200
-    asset_urls = re.findall(r'(/v3/assets/[^"\'>\s]+)', client.get("/review").text)
+    asset_urls = re.findall(r'(/app/assets/[^"\'>\s]+)', client.get("/review").text)
     assert len(asset_urls) >= 2
     for asset_url in asset_urls:
         ar = client.get(asset_url)
