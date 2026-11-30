@@ -1,0 +1,186 @@
+import '@testing-library/jest-dom/vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { AstrolabeHub, type HubMetrics } from '../components/AstrolabeHub'
+import { SettingsView } from '../views/SettingsView'
+import { api } from '../lib/api'
+
+const MOCK_METRICS: HubMetrics = {
+  reviewCount: 3,
+  topScore: 94,
+  topCompany: '星河科技集团',
+  activeJobs: 12,
+  recent24h: 4,
+  uniqueCompanies: 8,
+  trendPoints: [2, 4, 3, 6],
+  queueCount: 4,
+  queueBreakdown: { todo: 1, submitted: 1, exam: 1, interview: 1 },
+  convRate: 33.3,
+  alertCount: 1,
+  unreadCount: 2,
+  modelLabel: 'Gemini',
+}
+
+const MOCK_SETTINGS = {
+  status: 'ok',
+  llm_presets: [
+    { id: 'gemini_interactions', label: 'Google Gemini（官方 Key）', default_model: 'gemini-3.5-flash-lite' },
+    { id: 'deepseek', label: 'DeepSeek（深度求索）', default_model: 'deepseek-chat' },
+  ],
+  company_check_presets: [
+    { id: 'free_local', label: '免费两层核验', mcp_url: '', default_key_env: '' },
+  ],
+  llm: {
+    primary_provider: 'gemini_interactions',
+    base_url: '',
+    default_model: 'gemini-3.5-flash-lite',
+    reasoning_model: 'gemini-2.5-flash',
+    api_key_env: 'GEMINI_API_KEY',
+    api_key_set: true,
+    api_key_masked: 'AIz...demo',
+    fallback_enabled: false,
+    fallback_base_url: '',
+    fallback_model: '',
+  },
+  profile: { major: '计算机科学', graduation_year: 2027 },
+  preferences: {
+    primary_cities: ['北京', '上海'],
+    secondary_cities: ['杭州'],
+    excluded_keywords: ['外包'],
+    custom_filter: { enabled: true, mode: 'override', base_score: 50, min_display_score: 60, city_scope: 'all', rules: [] },
+  },
+  scoring: { min_score_for_package: 70, daily_top_n: 10 },
+  company_check: {
+    enabled: true,
+    provider: 'free_local',
+    mcp_url: '',
+    api_key_env: '',
+    api_key_set: false,
+    api_key_masked: '',
+    min_score_to_check: 60,
+    cache_days: 30,
+    auto_reject_severe_risk: true,
+  },
+  notifications: {
+    provider: 'app_only',
+    email_preset: 'qq',
+    email_to: '',
+    smtp_host: '',
+    smtp_port: 465,
+    smtp_security: 'ssl',
+    smtp_user: '',
+    smtp_pass_set: false,
+    smtp_pass_masked: '',
+  },
+  cloud_relay: {
+    enabled: false,
+    provider: 'none',
+    endpoint_url: '',
+    pairing_id: '',
+    ttl_days: 7,
+    auto_fallback_to_email: true,
+    relay_secret_set: false,
+  },
+  master: { loaded: true, version_tag: 'v1.0', bullet_count: 8, qa_count: 4 },
+}
+
+describe('Job-auto Frontend Workbench', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    document.head.innerHTML = ''
+  })
+
+  it('AstrolabeHub renders all 6 modules and triggers module navigation', () => {
+    const onEnter = vi.fn()
+    render(
+      <AstrolabeHub
+        metrics={MOCK_METRICS}
+        sinking={false}
+        rising={false}
+        onEnterModule={onEnter}
+      />,
+    )
+
+    expect(screen.getByText('审阅台')).toBeInTheDocument()
+    expect(screen.getByText('数据全景')).toBeInTheDocument()
+    expect(screen.getByText('投递管线')).toBeInTheDocument()
+    expect(screen.getByText('复盘洞察')).toBeInTheDocument()
+    expect(screen.getByText('消息中心')).toBeInTheDocument()
+    expect(screen.getByText('系统设置')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('审阅台'))
+    expect(onEnter).toHaveBeenCalledWith('review')
+  })
+
+  it('SettingsView loads presets, switches all 6 tabs, and saves with X-JobAuto-Token', async () => {
+    const meta = document.createElement('meta')
+    meta.name = 'job-auto-token'
+    meta.content = 'vitest-session-token'
+    document.head.appendChild(meta)
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/api/system/settings') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(MOCK_SETTINGS), { status: 200 })
+      }
+      if (url.includes('/api/system/settings') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const onToast = vi.fn()
+    const onThemeChange = vi.fn()
+    render(<SettingsView onToast={onToast} theme="dark" onThemeChange={onThemeChange} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Google Gemini（官方 Key）')).toBeInTheDocument()
+    })
+
+    // Switch across remaining 5 tabs cleanly without crashing
+    fireEvent.click(screen.getByRole('button', { name: /求职画像/ }))
+    expect(screen.getByDisplayValue('计算机科学')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /筛选规则/ }))
+    expect(screen.getByText(/最低展示阈值分/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /企业背调/ }))
+    expect(screen.getByText('免费两层核验')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /通知提醒/ }))
+    expect(screen.getByText(/通知提醒/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /外观主题/ }))
+    expect(screen.getByText('深色矿石模式')).toBeInTheDocument()
+
+    // Trigger save and confirm X-JobAuto-Token header is attached
+    fireEvent.click(screen.getByRole('button', { name: /保存本地配置/ }))
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')
+      expect(postCall).toBeTruthy()
+      const headers = new Headers(postCall?.[1]?.headers)
+      expect(headers.get('X-JobAuto-Token')).toBe('vitest-session-token')
+    })
+  })
+
+  it('api helper attaches X-JobAuto-Token only on mutating requests', async () => {
+    const meta = document.createElement('meta')
+    meta.name = 'job-auto-token'
+    meta.content = 'tok-xyz'
+    document.head.appendChild(meta)
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify({ status: 'ok', items: [] }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.fetchNotifications()
+    await api.markNotificationsRead([1])
+
+    const getHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
+    const postHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers)
+    expect(getHeaders.get('X-JobAuto-Token')).toBeNull()
+    expect(postHeaders.get('X-JobAuto-Token')).toBe('tok-xyz')
+  })
+})

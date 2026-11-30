@@ -14,10 +14,60 @@
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
 const MAX_BODY_BYTES = 512 * 1024;
+
+function constantTimeEqual(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i += 1) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text || "")));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function extractBearerToken(request) {
+  const auth = (request.headers.get("authorization") || "").trim();
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : "";
+}
+
+async function verifyWriteAuth(request, env, pid, ttl) {
+  const token = extractBearerToken(request);
+  const configuredToken = String((env && env.RELAY_WRITE_TOKEN) || "").trim();
+  if (configuredToken) {
+    if (!token || !constantTimeEqual(token, configuredToken)) {
+      return jsonResponse({ status: "error", error: "Unauthorized write token" }, 401);
+    }
+    return null;
+  }
+  if (!token || token.length < 32) {
+    return jsonResponse(
+      { status: "error", error: "Missing Bearer write token (derived from pairing_id + passphrase)" },
+      401,
+    );
+  }
+  const tokenHash = await sha256Hex(token);
+  const authKey = `auth:${pid}`;
+  const existingHash = await env.RELAY_KV.get(authKey);
+  if (!existingHash) {
+    await env.RELAY_KV.put(authKey, tokenHash, { expirationTtl: ttl });
+    return null;
+  }
+  if (!constantTimeEqual(tokenHash, existingHash)) {
+    return jsonResponse({ status: "error", error: "Unauthorized write token for pairing_id" }, 401);
+  }
+  return null;
+}
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -135,6 +185,13 @@ function renderMobileHtml() {
     const plain = await crypto.subtle.decrypt(params, key, ct);
     return JSON.parse(new TextDecoder().decode(plain));
   }
+  async function deriveAuthToken(secret, pairingId) {
+    const cleanSecret = (secret || '').trim();
+    const cleanPid = (pairingId || '').trim();
+    if (!cleanSecret || !cleanPid) return '';
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('job-auto-relay-auth:v1:' + cleanPid + ':' + cleanSecret));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
   async function sealEnvelope(data, secret, pairingId) {
     const key = await deriveAesKey(secret);
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -166,16 +223,47 @@ function renderMobileHtml() {
     itemsCache.forEach((p) => {
       const pid = p.package_id || p.id;
       const picked = pendingActions.get(pid)?.decision || '';
-      const safeUrl = (p.url || '').match(/^https?:\\/\\//i) ? esc(p.url) : '';
+      const rawUrl = String(p.url || '').trim();
+      const safeUrl = /^https?:\\/\\//i.test(rawUrl) ? rawUrl : '';
       const card = document.createElement('div'); card.className = 'card';
-      card.innerHTML =
-        '<div><span class="pill">' + esc(p.score ?? '--') + ' 分</span><span class="pill">' + esc(p.job_type || '校招') + '</span>' +
-        (p.deadline ? '<span class="pill">截止 ' + esc(p.deadline) + '</span>' : '') +
-        (picked ? '<span class="pill" style="background:#dcfce7;color:#166534;">已选: ' + esc(DEC_LABEL[picked] || picked) + '</span>' : '') + '</div>' +
-        '<div class="job-title">' + esc(p.company || '') + ' · ' + esc(p.title || '') + '</div>' +
-        '<div class="meta">' + esc((p.cities || []).join('/') || '城市未标注') + ' · 来源 ' + esc(p.source || '-') + (safeUrl ? ' · <a href="' + safeUrl + '" target="_blank" rel="noopener">原岗位</a>' : '') + '</div>' +
-        ((p.reasons || []).length ? '<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;">匹配亮点：' + esc(p.reasons.join('；')) + '</div>' : '') +
-        ((p.gaps || []).length ? '<div style="font-size:12px;color:#b45309;margin-bottom:6px;">短板提示：' + esc(p.gaps.join('；')) + '</div>' : '');
+
+      const pills = document.createElement('div');
+      const addPill = (text, bg, color) => {
+        const sp = document.createElement('span'); sp.className = 'pill'; sp.textContent = text;
+        if (bg) sp.style.background = bg;
+        if (color) sp.style.color = color;
+        pills.appendChild(sp);
+      };
+      addPill(String(p.score ?? '--') + ' 分');
+      addPill(String(p.job_type || '校招'));
+      if (p.deadline) addPill('截止 ' + String(p.deadline));
+      if (picked) addPill('已选: ' + String(DEC_LABEL[picked] || picked), '#dcfce7', '#166534');
+      card.appendChild(pills);
+
+      const titleDiv = document.createElement('div'); titleDiv.className = 'job-title';
+      titleDiv.textContent = String(p.company || '') + ' · ' + String(p.title || '');
+      card.appendChild(titleDiv);
+
+      const metaDiv = document.createElement('div'); metaDiv.className = 'meta';
+      metaDiv.appendChild(document.createTextNode(((p.cities || []).join('/') || '城市未标注') + ' · 来源 ' + String(p.source || '-')));
+      if (safeUrl) {
+        metaDiv.appendChild(document.createTextNode(' · '));
+        const a = document.createElement('a'); a.href = safeUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '原岗位';
+        metaDiv.appendChild(a);
+      }
+      card.appendChild(metaDiv);
+
+      if ((p.reasons || []).length) {
+        const rDiv = document.createElement('div'); rDiv.style.cssText = 'font-size:12.5px;line-height:1.5;margin-bottom:6px;';
+        rDiv.textContent = '匹配亮点：' + p.reasons.join('；');
+        card.appendChild(rDiv);
+      }
+      if ((p.gaps || []).length) {
+        const gDiv = document.createElement('div'); gDiv.style.cssText = 'font-size:12px;color:#b45309;margin-bottom:6px;';
+        gDiv.textContent = '短板提示：' + p.gaps.join('；');
+        card.appendChild(gDiv);
+      }
+
       const acts = document.createElement('div'); acts.className = 'acts';
       [['approved', '通过入队列', 'btn-ok'], ['later', '暂缓', 'btn-warn'], ['rejected', '不考虑', 'btn-bad']].forEach(([act, label, cls]) => {
         const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label;
@@ -208,8 +296,11 @@ function renderMobileHtml() {
       const secret = el('sec').value || '';
       const actions = Array.from(pendingActions.values());
       const envelope = await sealEnvelope({ actions, submitted_at: new Date().toISOString() }, secret, pairingId);
+      const authToken = await deriveAuthToken(secret, pairingId);
+      const headers = { 'Content-Type': 'application/json' };
+      if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
       const resp = await fetch(window.location.origin + '/ack-actions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers,
         body: JSON.stringify({ envelope }),
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -269,6 +360,8 @@ export default {
         return jsonResponse({ status: "error", error: "Invalid AES-256-GCM envelope or pairing_id" }, 400);
       }
       const ttl = resolveTtlSeconds(body.ttl_days);
+      const authErr = await verifyWriteAuth(request, env, pid, ttl);
+      if (authErr) return authErr;
       await env.RELAY_KV.put(`batch:${pid}`, JSON.stringify(envelope), { expirationTtl: ttl });
       return jsonResponse({ status: "ok", pairing_id: pid, ttl_seconds: ttl });
     }
@@ -292,6 +385,8 @@ export default {
       if (!pid || !envelope || envelope.alg !== "AES-256-GCM" || !envelope.ciphertext) {
         return jsonResponse({ status: "error", error: "Invalid AES-256-GCM envelope or pairing_id" }, 400);
       }
+      const authErr = await verifyWriteAuth(request, env, pid, 7 * 86400);
+      if (authErr) return authErr;
       const existing = (await env.RELAY_KV.get(`actions:${pid}`, { type: "json" })) || [];
       const queue = Array.isArray(existing) ? existing.slice(-19) : [existing];
       queue.push(envelope);

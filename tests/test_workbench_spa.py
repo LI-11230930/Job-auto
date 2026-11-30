@@ -93,3 +93,20 @@ def test_local_security_origin_and_session_token_guard(
     )
     assert ok_res.status_code == 200
 
+
+def test_relay_write_auth_and_no_innerhtml_xss() -> None:
+    from job_agent.cloud_relay import derive_relay_auth_token
+
+    tok = derive_relay_auth_token("my-passphrase-123", "phone-01")
+    assert len(tok) == 64
+    assert tok == derive_relay_auth_token("my-passphrase-123", "phone-01")
+    assert tok != derive_relay_auth_token("my-passphrase-123", "phone-02")
+
+    repo_root = Path(__file__).resolve().parents[1]
+    worker_js = (repo_root / "deploy" / "cloudflare-worker" / "worker.js").read_text(encoding="utf-8")
+    mobile_py = (repo_root / "src" / "job_agent" / "relay_mobile_ui.py").read_text(encoding="utf-8")
+    assert ".innerHTML" not in worker_js
+    assert ".innerHTML" not in mobile_py
+    assert "verifyWriteAuth" in worker_js
+
+

@@ -128,15 +128,41 @@ class LocalLoopbackRelayStub:
         return {"status": "ok", "mode": self.mode, "envelope": payload}
 
 
+def derive_relay_auth_token(secret: str, pairing_id: str) -> str:
+    """Derive a domain-separated write-auth Bearer token from (pairing_id, secret).
+
+    The domain prefix separates write authentication from the AES-256-GCM encryption key
+    so the relay Worker can verify write ownership without ever being able to decrypt payloads.
+    """
+    clean_secret = (secret or "").strip()
+    clean_pid = (pairing_id or "").strip()
+    if not clean_secret or not clean_pid:
+        return ""
+    material = f"job-auto-relay-auth:v1:{clean_pid}:{clean_secret}".encode()
+    return hashlib.sha256(material).hexdigest()
+
+
 class HttpCloudRelayClient:
     """Standard 4-route REST adapter targeting any future Cloudflare Worker or VPS Docker host."""
 
     mode = "remote_http"
 
-    def __init__(self, endpoint_url: str, *, ttl_days: int = 7, timeout: float = 8.0) -> None:
+    def __init__(
+        self,
+        endpoint_url: str,
+        *,
+        ttl_days: int = 7,
+        timeout: float = 8.0,
+        auth_token: str = "",
+    ) -> None:
         self.endpoint_url = endpoint_url.rstrip("/")
         self.ttl_days = ttl_days
         self.timeout = timeout
+        self.auth_token = (auth_token or "").strip()
+
+    def _auth_headers(self, auth_token: str = "") -> dict[str, str]:
+        tok = (auth_token or self.auth_token).strip()
+        return {"Authorization": f"Bearer {tok}"} if tok else {}
 
     def health(self) -> dict[str, Any]:
         try:
@@ -147,11 +173,12 @@ class HttpCloudRelayClient:
         except (httpx.HTTPError, OSError, ValueError) as exc:
             return {"status": "unreachable", "mode": self.mode, "configured": True, "error": str(exc)}
 
-    def push_batch(self, envelope: dict[str, Any]) -> dict[str, Any]:
+    def push_batch(self, envelope: dict[str, Any], *, auth_token: str = "") -> dict[str, Any]:
         with httpx.Client(trust_env=False, timeout=self.timeout) as client:
             r = client.post(
                 f"{self.endpoint_url}/push-batch",
                 json={"ttl_days": self.ttl_days, "envelope": envelope},
+                headers=self._auth_headers(auth_token),
             )
             r.raise_for_status()
             return r.json()
@@ -162,9 +189,13 @@ class HttpCloudRelayClient:
             r.raise_for_status()
             return r.json()
 
-    def ack_actions(self, envelope: dict[str, Any]) -> dict[str, Any]:
+    def ack_actions(self, envelope: dict[str, Any], *, auth_token: str = "") -> dict[str, Any]:
         with httpx.Client(trust_env=False, timeout=self.timeout) as client:
-            r = client.post(f"{self.endpoint_url}/ack-actions", json={"envelope": envelope})
+            r = client.post(
+                f"{self.endpoint_url}/ack-actions",
+                json={"envelope": envelope},
+                headers=self._auth_headers(auth_token),
+            )
             r.raise_for_status()
             return r.json()
 
@@ -287,7 +318,13 @@ def run_relay_sync_preview(
     envelope = seal_payload(packet, effective_secret, pairing_id=pairing_id)
 
     try:
-        push_res = client.push_batch(envelope)
+        if isinstance(client, HttpCloudRelayClient):
+            push_res = client.push_batch(
+                envelope,
+                auth_token=derive_relay_auth_token(effective_secret, pairing_id),
+            )
+        else:
+            push_res = client.push_batch(envelope)
         pull_res = client.pull_batch(pairing_id)
         roundtrip_ok = False
         if pull_res.get("envelope"):
@@ -364,7 +401,13 @@ def push_packages_to_relay(
     envelope = seal_payload(packet, effective_secret, pairing_id=pairing_id)
 
     try:
-        push_res = client.push_batch(envelope)
+        if isinstance(client, HttpCloudRelayClient):
+            push_res = client.push_batch(
+                envelope,
+                auth_token=derive_relay_auth_token(effective_secret, pairing_id),
+            )
+        else:
+            push_res = client.push_batch(envelope)
         return {
             "status": "ok",
             "mode": client.mode,

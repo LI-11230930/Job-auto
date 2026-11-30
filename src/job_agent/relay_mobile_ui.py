@@ -167,15 +167,59 @@ def render_relay_mobile_html(
     itemsCache.forEach((p) => {{
       const pid = p.package_id || p.id;
       const picked = pendingActions.get(pid)?.decision || '';
-      const safeUrl = (p.url || '').match(/^https?:\\/\\//i) ? esc(p.url) : '';
+      const rawUrl = String(p.url || '').trim();
+      const safeUrl = /^https?:\\/\\//i.test(rawUrl) ? rawUrl : '';
       const card = document.createElement('div');
       card.className = 'card';
-      card.innerHTML =
-        `<div><span class="pill">${{esc(p.score ?? '--')}} 分</span><span class="pill">${{esc(p.job_type || '校招')}}</span>${{p.deadline ? `<span class="pill">截止 ${{esc(p.deadline)}}</span>` : ''}}${{picked ? `<span class="pill" style="background:#dcfce7;color:#166534;">已选: ${{esc(DEC_LABEL[picked] || picked)}}</span>` : ''}}</div>` +
-        `<div class="job-title">${{esc(p.company || '')}} · ${{esc(p.title || '')}}</div>` +
-        `<div class="meta">${{esc((p.cities || []).join('/') || '城市未标注')}} · 来源 ${{esc(p.source || '-')}}${{safeUrl ? ` · <a href="${{safeUrl}}" target="_blank" rel="noopener">原岗位</a>` : ''}}</div>` +
-        `${{(p.reasons || []).length ? `<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;">匹配亮点：${{esc(p.reasons.join('；'))}}</div>` : ''}}` +
-        `${{(p.gaps || []).length ? `<div style="font-size:12px;color:#b45309;margin-bottom:6px;">短板提示：${{esc(p.gaps.join('；'))}}</div>` : ''}}`;
+
+      const pills = document.createElement('div');
+      const addPill = (text, bg, color) => {{
+        const sp = document.createElement('span');
+        sp.className = 'pill';
+        sp.textContent = text;
+        if (bg) sp.style.background = bg;
+        if (color) sp.style.color = color;
+        pills.appendChild(sp);
+      }};
+      addPill(String(p.score ?? '--') + ' 分');
+      addPill(String(p.job_type || '校招'));
+      if (p.deadline) addPill('截止 ' + String(p.deadline));
+      if (picked) addPill('已选: ' + String(DEC_LABEL[picked] || picked), '#dcfce7', '#166534');
+      card.appendChild(pills);
+
+      const titleDiv = document.createElement('div');
+      titleDiv.className = 'job-title';
+      titleDiv.textContent = String(p.company || '') + ' · ' + String(p.title || '');
+      card.appendChild(titleDiv);
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'meta';
+      metaDiv.appendChild(
+        document.createTextNode(((p.cities || []).join('/') || '城市未标注') + ' · 来源 ' + String(p.source || '-'))
+      );
+      if (safeUrl) {{
+        metaDiv.appendChild(document.createTextNode(' · '));
+        const a = document.createElement('a');
+        a.href = safeUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = '原岗位';
+        metaDiv.appendChild(a);
+      }}
+      card.appendChild(metaDiv);
+
+      if ((p.reasons || []).length) {{
+        const rDiv = document.createElement('div');
+        rDiv.style.cssText = 'font-size:12.5px;line-height:1.5;margin-bottom:6px;';
+        rDiv.textContent = '匹配亮点：' + p.reasons.join('；');
+        card.appendChild(rDiv);
+      }}
+      if ((p.gaps || []).length) {{
+        const gDiv = document.createElement('div');
+        gDiv.style.cssText = 'font-size:12px;color:#b45309;margin-bottom:6px;';
+        gDiv.textContent = '短板提示：' + p.gaps.join('；');
+        card.appendChild(gDiv);
+      }}
 
       const acts = document.createElement('div');
       acts.className = 'acts';
@@ -231,9 +275,16 @@ def render_relay_mobile_html(
       const secret = el('sec').value || '';
       const actions = Array.from(pendingActions.values());
       const envelope = await sealEnvelope({{ actions, submitted_at: new Date().toISOString() }}, secret, pairingId);
+      const authBuf = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('job-auto-relay-auth:v1:' + pairingId + ':' + (secret || '').trim())
+      );
+      const authToken = Array.from(new Uint8Array(authBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+      const headers = {{ 'Content-Type': 'application/json' }};
+      if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
       const resp = await fetch(`${{base}}/ack-actions`, {{
         method: 'POST',
-        headers: {{ 'Content-Type': 'application/json' }},
+        headers,
         body: JSON.stringify({{ envelope }}),
       }});
       if (!resp.ok) throw new Error(`HTTP ${{resp.status}}`);
