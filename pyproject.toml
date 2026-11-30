@@ -32,16 +32,13 @@ dev = [
 job-agent = "job_agent.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["Job-auto"]
+where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["Job-auto"]
+pythonpath = ["src"]
 testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["Job-auto", "tests"]
-
-[tool.ruff.lint.per-file-ignores]
-"Job-auto/job_agent/cli.py" = ["F401", "F821"]
+src = ["src", "tests"]

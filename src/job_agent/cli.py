@@ -16,46 +16,8 @@ from .db import Database
 from .launcher import bootstrap_workspace, collect_system_status, run_unified_app
 
 _SUPPORTED_COLLECT_SITES = ("zhipin", "51job", "iguopin", "zhaopin")
-_HEAVY_DEPS_LOADED = False
 
 
-def _ensure_heavy_cli_deps() -> None:
-    """Lazy-load heavy pipeline, scraper, and PDF modules only when CLI subcommands invoke them."""
-    global _HEAVY_DEPS_LOADED
-    if _HEAVY_DEPS_LOADED:
-        return
-    from .inbox_server import create_inbox_app
-    from .llm.openai_compat import build_llm_provider
-    from .master import MasterProfile, QABank, load_master_and_qa
-    from .progress import update_progress_artifacts
-    from .sources.assisted_browser import SITE_URLS, collect_via_assisted_browser
-    from .sources.campus_site_readonly import CampusSiteReadonlyAdapter
-    from .sources.edge_takeover import collect_from_open_edge_cdp, collect_portal_sweep_cdp
-    from .sources.html_import import import_snapshot_path
-    from .sources.manual_ingest import build_manual_job, split_summary_post
-    from .sources.ncss import NcssPublicAdapter
-    from .sources.shixiseng import ShixisengPublicAdapter
-    from .sources.zhaopin_public import ZhaopinPublicAdapter
-    from .stage2.matcher import run_match_batch
-    from .stage2.prefilter import select_prefilter_candidates
-    from .stage2.tailor import build_package_for_match
-    from .stage3.digest import (
-        build_daily_digest,
-        render_daily_email_html,
-        resolve_delivery_mode,
-        send_qq_email_digest,
-    )
-    from .stage3.review_server import create_review_app
-    from .stage4 import (
-        cleanup_restricted_university_jobs,
-        export_autofill_profile,
-        prepare_delivery_bundles,
-        summarize_delivery_tracker,
-    )
-    from .stage5 import build_weekly_report, collect_reminders, run_daily_cycle
-
-    globals().update(locals())
-    _HEAVY_DEPS_LOADED = True
 
 
 def _default_db_path() -> Path:
@@ -63,6 +25,7 @@ def _default_db_path() -> Path:
 
 
 def _maybe_refresh_progress(db_path: Path) -> None:
+    from .progress import update_progress_artifacts
     if db_path.resolve() == _default_db_path().resolve():
         update_progress_artifacts(db_path=db_path)
 
@@ -74,6 +37,7 @@ def cmd_init_db(db_path: Path) -> None:
 
 
 def cmd_sync_campus(db_path: Path, *, limit: int | None, exclude_social: bool) -> None:
+    from .sources.campus_site_readonly import CampusSiteReadonlyAdapter
     cfg = load_user_config()
     raw_path = (cfg.data_sources.campus_site_jobs_path or "").strip()
     if not raw_path or not Path(raw_path).is_file():
@@ -107,6 +71,7 @@ def cmd_sync_campus(db_path: Path, *, limit: int | None, exclude_social: bool) -
 
 
 def cmd_import_master(db_path: Path, *, profile_path: Path, qa_path: Path | None) -> None:
+    from .master import load_master_and_qa
     db = Database(db_path)
     db.init_schema()
     profile, qa_bank = load_master_and_qa(profile_path, qa_path)
@@ -139,6 +104,7 @@ def cmd_add_jd(
     url: str,
     jd_file: Path,
 ) -> None:
+    from .sources.manual_ingest import build_manual_job
     db = Database(db_path)
     db.init_schema()
     jd_text = jd_file.read_text(encoding="utf-8")
@@ -155,6 +121,8 @@ def cmd_add_jd(
 
 
 def cmd_split_jd(db_path: Path, *, text_file: Path) -> None:
+    from .llm.openai_compat import build_llm_provider
+    from .sources.manual_ingest import split_summary_post
     cfg = load_user_config()
     db = Database(db_path)
     db.init_schema()
@@ -206,6 +174,9 @@ def cmd_sync_public(
     max_pages: int,
     exclude_social: bool,
 ) -> None:
+    from .sources.ncss import NcssPublicAdapter
+    from .sources.shixiseng import ShixisengPublicAdapter
+    from .sources.zhaopin_public import ZhaopinPublicAdapter
     db = Database(db_path)
     db.init_schema()
     adapter_map = {
@@ -271,6 +242,7 @@ def cmd_import_html(
     site: str,
     exclude_social: bool,
 ) -> None:
+    from .sources.html_import import import_snapshot_path
     db = Database(db_path)
     db.init_schema()
     run_id = db.start_run(f"import_html_{site}")
@@ -299,6 +271,7 @@ def cmd_collect_browser(
     auto_pages: int = 3,
     page_delay_seconds: float = 4.5,
 ) -> None:
+    from .sources.assisted_browser import collect_via_assisted_browser
     root = get_project_root()
     db = Database(db_path)
     db.init_schema()
@@ -335,6 +308,7 @@ def cmd_prefilter(
     apply_mark: bool,
     job_type: str = "all",
 ) -> None:
+    from .stage2.prefilter import select_prefilter_candidates
     cfg = load_user_config()
     db = Database(db_path)
     selected, stats = select_prefilter_candidates(
@@ -369,6 +343,11 @@ def cmd_run_stage2(
     allow_nationwide: bool,
     job_type: str = "all",
 ) -> None:
+    from .llm.openai_compat import build_llm_provider
+    from .master import MasterProfile, QABank
+    from .stage2.matcher import run_match_batch
+    from .stage2.prefilter import select_prefilter_candidates
+    from .stage2.tailor import build_package_for_match
     root = get_project_root()
     cfg = load_user_config()
     db = Database(db_path)
@@ -451,6 +430,8 @@ def cmd_run_stage2(
 def cmd_listen_inbox(db_path: Path, *, host: str, port: int) -> None:
     import uvicorn
 
+    from .inbox_server import create_inbox_app
+
     app = create_inbox_app(db_path=db_path)
     print(
         f"[Job-auto 本地采集接收服务] 已启动：http://{host}:{port}\n"
@@ -468,6 +449,7 @@ def cmd_takeover_edge(
     max_pages: int,
     exclude_social: bool,
 ) -> None:
+    from .sources.edge_takeover import collect_from_open_edge_cdp
     db = Database(db_path)
     db.init_schema()
     run_id = db.start_run(f"edge_takeover:{site}")
@@ -509,6 +491,7 @@ def cmd_takeover_sweep(
     max_scrolls: int,
     exclude_social: bool,
 ) -> None:
+    from .sources.edge_takeover import collect_portal_sweep_cdp
     db = Database(db_path)
     db.init_schema()
     run_id = db.start_run(f"edge_takeover_sweep:{site}")
@@ -560,6 +543,8 @@ def cmd_takeover_sweep(
 def cmd_review(db_path: Path, *, host: str, port: int) -> None:
     import uvicorn
 
+    from .stage3.review_server import create_review_app
+
     root = get_project_root()
     app = create_review_app(db_path=db_path, output_root=root / "output")
     print(f"[Job-auto Stage 3 人工复核工作台] 已启动：http://{host}:{port}/review")
@@ -567,6 +552,8 @@ def cmd_review(db_path: Path, *, host: str, port: int) -> None:
 
 
 def cmd_digest(db_path: Path, *, min_score: int, top_n: int, send_email: bool) -> None:
+    from .stage3.digest import build_daily_digest, render_daily_email_html, send_qq_email_digest
+    from .stage5 import build_weekly_report, collect_reminders
     root = get_project_root()
     cfg = load_user_config()
     db = Database(db_path)
@@ -601,6 +588,7 @@ def cmd_digest(db_path: Path, *, min_score: int, top_n: int, send_email: bool) -
 
 
 def cmd_decide(db_path: Path, *, package_id: int, decision: str, reason: str) -> None:
+    from .stage3.digest import resolve_delivery_mode
     cfg = load_user_config()
     db = Database(db_path)
     detail = db.get_package_detail(package_id)
@@ -618,12 +606,14 @@ def cmd_export_autofill(
     output: Path | None,
     raw_output: Path | None,
 ) -> None:
+    from .stage4 import export_autofill_profile
     cfg = load_user_config()
     res = export_autofill_profile(cfg=cfg, db_path=db_path, output_path=output, raw_output_path=raw_output)
     print(json.dumps({"status": "ok", **res}, ensure_ascii=False))
 
 
 def cmd_prepare_delivery(db_path: Path, *, enrich: bool) -> None:
+    from .stage4 import prepare_delivery_bundles
     root = get_project_root()
     db = Database(db_path)
     db.init_schema()
@@ -644,6 +634,7 @@ def cmd_prepare_delivery(db_path: Path, *, enrich: bool) -> None:
 
 
 def cmd_cleanup_restricted(db_path: Path) -> None:
+    from .stage4 import cleanup_restricted_university_jobs
     db = Database(db_path)
     db.init_schema()
     res = cleanup_restricted_university_jobs(db)
@@ -658,6 +649,8 @@ def cmd_reminders(
     stale_days: int,
     send_email: bool,
 ) -> None:
+    from .stage3.digest import send_qq_email_digest
+    from .stage5 import collect_reminders
     cfg = load_user_config()
     db = Database(db_path)
     db.init_schema()
@@ -689,6 +682,8 @@ def cmd_weekly_report(
     stale_days: int,
     send_email: bool,
 ) -> None:
+    from .stage3.digest import send_qq_email_digest
+    from .stage5 import build_weekly_report
     root = get_project_root()
     cfg = load_user_config()
     db = Database(db_path)
@@ -728,6 +723,7 @@ def cmd_daily_cycle(
     send_email: bool,
     send_reminder: bool = False,
 ) -> None:
+    from .stage5 import run_daily_cycle
     root = get_project_root()
     cfg = load_user_config()
     db = Database(db_path)
@@ -753,6 +749,7 @@ def cmd_daily_cycle(
 
 
 def cmd_track(db_path: Path, *, stale_days: int) -> None:
+    from .stage4 import summarize_delivery_tracker
     db = Database(db_path)
     db.init_schema()
     summary = summarize_delivery_tracker(db, stale_days=stale_days)
@@ -801,6 +798,7 @@ def cmd_update_progress(
     next_goal: str | None,
     sync_stages: bool = False,
 ) -> None:
+    from .progress import update_progress_artifacts
     res = update_progress_artifacts(
         db_path=db_path,
         milestone_title=milestone_title,
@@ -995,7 +993,6 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
-    _ensure_heavy_cli_deps()
     if args.command == "init-db":
         cmd_init_db(args.db)
     elif args.command == "sync-campus":

@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .db import Database
+from .http_security import install_local_security
 from .progress import update_progress_artifacts
 from .sources.base import compute_dedup_hash, infer_channel, split_cities
 from .sources.html_import import _infer_job_type, extract_jobs_from_snapshot
@@ -216,13 +216,8 @@ def create_inbox_app(
     inbox_dir: Path | None = None,
     refresh_progress: bool = True,
 ) -> FastAPI:
-    app = FastAPI(title="Job-Auto Local Inbox Receiver", version="0.1.0")
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
-    )
+    app = FastAPI(title="Job-Auto Local Inbox Receiver", version="1.8.0")
+    install_local_security(app)
     resolved_inbox = inbox_dir or (db_path.parent / "inbox")
 
     @app.get("/api/health")

@@ -255,7 +255,7 @@ docs/
 .agents/
 AGENTS.md
 .github/workflows/antigravity-review.yml
-Job-auto/*.egg-info/
+src/*.egg-info/
 desktop/dist-package-verify/
 desktop/backend-bin/
 desktop/build-pyinstaller/

@@ -63,7 +63,7 @@ def build_pyinstaller_command(
     python_exe: str | None = None,
 ) -> list[str]:
     """Build slim PyInstaller --onedir command with dev/unused module exclusions."""
-    entry = repo_root / "Job-auto" / "job_agent" / "sidecar_main.py"
+    entry = repo_root / "src" / "job_agent" / "sidecar_main.py"
     sep = ";" if os.name == "nt" else ":"
     cmd = [
         python_exe or sys.executable,
@@ -82,7 +82,7 @@ def build_pyinstaller_command(
         "--specpath",
         str(work_dir),
         "--paths",
-        str(repo_root / "Job-auto"),
+        str(repo_root / "src"),
         "--collect-submodules",
         "job_agent",
         "--collect-submodules",

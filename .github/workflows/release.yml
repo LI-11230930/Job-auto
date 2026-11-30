@@ -32,7 +32,7 @@ jobs:
           npm run build
       - name: Lint and run test suite
         run: |
-          ruff check Job-auto tests
+          ruff check src tests
           pytest -v
 
   build-windows:

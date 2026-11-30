@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search, ShieldCheck, Trash2, RefreshCw, ExternalLink, BarChart3, ChevronDown, ChevronUp } from 'lucide-react'
-import * as echarts from 'echarts'
-import type { EChartsCoreOption } from 'echarts'
+import { graphic, type EChartsCoreOption } from 'echarts/core'
 import { api, type DashboardJobItem, type JobsDashboardResponse } from '../lib/api'
 import { cn, formatShortDate } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
@@ -108,7 +107,7 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
           lineStyle: { color: chartAccent, width: 2 },
           itemStyle: { color: chartAccent },
           areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            color: new graphic.LinearGradient(0, 0, 0, 1, [
               { offset: 0, color: isDark ? 'rgba(104, 123, 184, 0.20)' : 'rgba(68, 88, 142, 0.16)' },
               { offset: 1, color: 'rgba(104, 123, 184, 0.01)' },
             ]),

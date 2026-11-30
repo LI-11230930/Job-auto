@@ -99,7 +99,7 @@ def test_review_app_demo_seed_relay_preview_and_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("JOB_AUTO_ROOT", str(tmp_path))
-    monkeypatch.setenv("JOB_AUTO_CODE_ROOT", str(Path(__file__).resolve().parents[1] / "Job-auto"))
+    monkeypatch.setenv("JOB_AUTO_CODE_ROOT", str(Path(__file__).resolve().parents[1] / "src"))
 
     db_path = tmp_path / "data" / "job_agent.db"
     output_root = tmp_path / "output"

@@ -9,6 +9,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,6 +33,9 @@ from .presets import (
 
 SCHEDULE_TASK_NAME = "JobAutoDailyEmail1600"
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_SCHEDULE_CACHE_TTL_SEC = 60.0
+_SCHEDULE_CACHE_LOCK = threading.Lock()
+_SCHEDULE_CACHE: tuple[float, dict[str, Any]] | None = None
 
 
 def _mask_secret(raw: str) -> str:
@@ -106,8 +111,9 @@ def _read_env_map(root: Path) -> dict[str, str]:
     return merged
 
 
-def query_daily_email_schedule() -> dict[str, Any]:
-    """Query daily digest email schedule status cleanly without shell injection."""
+def query_daily_email_schedule(*, force_refresh: bool = False) -> dict[str, Any]:
+    """Query daily digest email schedule status with a 60s TTL cache to avoid blocking PowerShell calls."""
+    global _SCHEDULE_CACHE
     if os.name != "nt":
         return {
             "supported": False,
@@ -116,6 +122,11 @@ def query_daily_email_schedule() -> dict[str, Any]:
             "timezone": "Asia/Shanghai (UTC+8)",
             "note": "非 Windows 系统可通过 crontab 配置：0 16 * * * job-agent daily-cycle --skip-sync --skip-edge --skip-prefilter --skip-llm --send-email",
         }
+    now = time.monotonic()
+    if not force_refresh:
+        with _SCHEDULE_CACHE_LOCK:
+            if _SCHEDULE_CACHE is not None and (now - _SCHEDULE_CACHE[0]) < _SCHEDULE_CACHE_TTL_SEC:
+                return dict(_SCHEDULE_CACHE[1])
     try:
         ps_cmd = (
             f"$t = Get-ScheduledTask -TaskName '{SCHEDULE_TASK_NAME}' -ErrorAction SilentlyContinue; "
@@ -139,7 +150,7 @@ def query_daily_email_schedule() -> dict[str, Any]:
         sb = str(data.get("start_boundary") or "")
         m = re.search(r"T(\d{2}:\d{2})", sb)
         send_time = m.group(1) if m else "16:00"
-        return {
+        result = {
             "supported": True,
             "task_name": SCHEDULE_TASK_NAME,
             "enabled": bool(data.get("enabled", False)),
@@ -148,6 +159,9 @@ def query_daily_email_schedule() -> dict[str, Any]:
             "next_run": data.get("next_run", ""),
             "timezone": "China Standard Time (UTC+8 东八区)",
         }
+        with _SCHEDULE_CACHE_LOCK:
+            _SCHEDULE_CACHE = (time.monotonic(), dict(result))
+        return result
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
         return {
             "supported": True,
@@ -211,7 +225,7 @@ def configure_daily_email_schedule(
     )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "修改计划任务失败")
-    return {"status": "ok", **query_daily_email_schedule()}
+    return {"status": "ok", **query_daily_email_schedule(force_refresh=True)}
 
 
 def _load_root_config(resolved_root: Path) -> UserConfig:

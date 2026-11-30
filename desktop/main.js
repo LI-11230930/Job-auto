@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, shell } = require('electron');
 const { spawn, spawnSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -9,6 +10,7 @@ const HOST = '127.0.0.1';
 const PORT = Number(process.env.JOB_AUTO_PORT || 8788);
 const CDP_PORT = Number(process.env.JOB_AUTO_CDP_PORT || 9222);
 const BASE_URL = `http://${HOST}:${PORT}`;
+const SESSION_API_TOKEN = process.env.JOB_AUTO_API_TOKEN || crypto.randomBytes(24).toString('hex');
 
 let mainWindow = null;
 let tray = null;
@@ -44,7 +46,7 @@ function resolveProjectRoot() {
     if (
       fs.existsSync(path.join(resDir, 'backend')) ||
       fs.existsSync(path.join(resDir, 'prompts')) ||
-      fs.existsSync(path.join(resDir, 'Job-auto'))
+      fs.existsSync(path.join(resDir, 'src'))
     ) {
       return resDir;
     }
@@ -62,7 +64,7 @@ function resolveUserDataRoot() {
   let cursor = path.dirname(process.execPath);
   for (let i = 0; i < 4; i += 1) {
     if (
-      fs.existsSync(path.join(cursor, 'Job-auto')) &&
+      fs.existsSync(path.join(cursor, 'src')) &&
       fs.existsSync(path.join(cursor, '.venv'))
     ) {
       return cursor;
@@ -156,7 +158,8 @@ async function ensureSidecarRunning() {
     PYTHONIOENCODING: 'utf-8',
     JOB_AUTO_ROOT: dataRoot,
     JOB_AUTO_CODE_ROOT: codeRoot,
-    PYTHONPATH: [path.join(codeRoot, 'Job-auto'), process.env.PYTHONPATH || '']
+    JOB_AUTO_API_TOKEN: SESSION_API_TOKEN,
+    PYTHONPATH: [path.join(codeRoot, 'src'), process.env.PYTHONPATH || '']
       .filter(Boolean)
       .join(path.delimiter),
   };

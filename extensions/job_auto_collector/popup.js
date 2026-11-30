@@ -272,7 +272,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   } else {
     healthBadge.textContent = "未启动服务";
     healthBadge.className = "badge err";
-    statusBox.textContent = "未检测到本地服务：请先双击根目录 start.bat（或运行 job-agent up），再点扩展图标重试。";
+    statusBox.textContent = "未检测到本地服务：请先启动 Job-auto.exe（或运行 job-agent up），再点扩展图标重试。";
   }
 
   function syncUiState(st) {

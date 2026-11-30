@@ -18,7 +18,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          echarts: ['echarts'],
+          echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
           pdfjs: ['pdfjs-dist'],
           vendor: ['react', 'react-dom', 'lucide-react'],
         },

@@ -53,3 +53,43 @@ def test_workbench_spa_routes_assets_and_zero_telemetry(
     legacy = client.get("/legacy")
     assert legacy.status_code == 200
     assert "page-review" in legacy.text
+
+
+def test_local_security_origin_and_session_token_guard(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("JOB_AUTO_ROOT", str(tmp_path))
+    monkeypatch.setenv("JOB_AUTO_API_TOKEN", "test-session-secret-123")
+    db_path = tmp_path / "data" / "job_agent.db"
+    out_root = tmp_path / "output"
+    db = Database(db_path)
+    db.init_schema()
+
+    app = create_review_app(db_path=db_path, output_root=out_root)
+    client = TestClient(app)
+
+    # Served HTML injects session token meta for same-origin SPA
+    html_res = client.get("/review")
+    assert html_res.status_code == 200
+    assert 'name="job-auto-token" content="test-session-secret-123"' in html_res.text
+
+    # Cross-origin mutating request is blocked with 403
+    evil_res = client.post(
+        "/api/notifications/read",
+        json={"ids": []},
+        headers={"Origin": "https://evil.example", "X-JobAuto-Token": "test-session-secret-123"},
+    )
+    assert evil_res.status_code == 403
+
+    # Missing token is blocked with 403
+    no_tok = client.post("/api/notifications/read", json={"ids": []})
+    assert no_tok.status_code == 403
+
+    # Valid localhost Origin + matching X-JobAuto-Token succeeds
+    ok_res = client.post(
+        "/api/notifications/read",
+        json={"ids": []},
+        headers={"Origin": "http://127.0.0.1:8788", "X-JobAuto-Token": "test-session-secret-123"},
+    )
+    assert ok_res.status_code == 200
+

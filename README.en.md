@@ -114,7 +114,7 @@
 git clone https://github.com/LI-11230930/Job-auto.git
 cd Job-auto
 ```
-For local Windows development, build the frontend bundle first (`cd frontend && npm ci && npm run build`), then launch `start.bat` (initializes `.venv` automatically and starts the Electron dev shell). To rebuild the full zero-dependency `.exe` locally:
+For local Windows development, build the frontend bundle first (`cd frontend && npm ci && npm run build`), then launch via `python -m job_agent.cli up --app` or `cd desktop && npm start`. To rebuild the full zero-dependency `.exe` locally:
 ```bash
 cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
@@ -188,7 +188,7 @@ With the Python package installed (`python -m job_agent.cli <subcommand>`):
 
 ```text
 Job-auto/
-├── Job-auto/                   # Core Python backend (sources, Stage 1-5 pipeline, FastAPI API)
+├── src/                        # Core Python backend (job_agent: sources, Stage 1-5 pipeline, FastAPI API)
 ├── frontend/                   # React + TypeScript + Tailwind SPA workbench (built via Vite to frontend/dist)
 ├── desktop/                    # Electron desktop shell, tray, splash, icons & PyInstaller/NSIS builders
 │   ├── assets/                 # App icons (icon.png / icon.ico / icon.svg)
@@ -203,7 +203,6 @@ Job-auto/
 ├── scripts/                    # Developer helper scripts (not needed for .exe release users)
 ├── tests/                      # Automated test suite (pytest + FastAPI + E2EE cross-runtime tests)
 ├── .github/workflows/          # GitHub Actions CI & v* release build workflow (release.yml)
-├── start.bat                   # Local Windows source dev launcher (not needed for .exe users)
 ├── pyproject.toml              # Python project metadata & dependencies
 └── .env.example                # Local environment variable template
 ```

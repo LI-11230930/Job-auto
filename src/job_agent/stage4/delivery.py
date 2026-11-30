@@ -782,7 +782,7 @@ def open_application_in_edge(
     except (PlaywrightError, OSError) as exc:
         return {
             "ok": False,
-            "error": f"未检测到 9222 调试端口的 Edge/Chrome（可在工作台点击「启动带插件浏览器」或运行 job-agent up / start.bat）：{exc}",
+            "error": f"未检测到 9222 调试端口的 Edge/Chrome（可在工作台点击「启动带插件浏览器」或启动 Job-auto 桌面端 / 运行 job-agent up）：{exc}",
         }
 
 

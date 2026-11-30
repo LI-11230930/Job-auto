@@ -36,11 +36,5 @@ notifiers:
     webhook_env: FEISHU_WEBHOOK_URL
 
 external_tools:
-  # 未来可扩展的外部开发/运行工具插槽（MCP / 外部 Harness / 浏览器）
-  mcp_servers:
-    - id: wb-bridge
-      purpose: "CodeBuddy 代理桥接（常规辅助用 deepseek-v4.1-flash，疑难分析用 kimi 高推理模型）"
-      enabled: true
-  batch_delegation:
-    enabled: false
-    provider: dsh                    # 本机官方 DeepSeek Harness（需启动桌面端加载 dsh MCP）
+  # 可选外部工具插槽（按需启用本地 MCP 服务或扩展桥接）
+  mcp_servers: []

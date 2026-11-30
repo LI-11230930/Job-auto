@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Moon, RefreshCw, Search, Sun } from 'lucide-react'
 import { api } from './lib/api'
 import { cn } from './lib/utils'
@@ -6,12 +6,19 @@ import { AstrolabeHub, type HubMetrics } from './components/AstrolabeHub'
 import { CommandPalette, type NavTab } from './components/ui/CommandPalette'
 import { Kbd } from './components/ui/Kbd'
 import { ToastStack, type ToastMessage } from './components/ui/Toast'
-import { ReviewView } from './views/ReviewView'
-import { DataDashboardView } from './views/DataDashboardView'
-import { QueueView } from './views/QueueView'
-import { InsightsView } from './views/InsightsView'
-import { InboxView } from './views/InboxView'
-import { SettingsView } from './views/SettingsView'
+
+const ReviewView = lazy(() => import('./views/ReviewView').then((m) => ({ default: m.ReviewView })))
+const DataDashboardView = lazy(() =>
+  import('./views/DataDashboardView').then((m) => ({ default: m.DataDashboardView })),
+)
+const QueueView = lazy(() => import('./views/QueueView').then((m) => ({ default: m.QueueView })))
+const InsightsView = lazy(() =>
+  import('./views/InsightsView').then((m) => ({ default: m.InsightsView })),
+)
+const InboxView = lazy(() => import('./views/InboxView').then((m) => ({ default: m.InboxView })))
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
+)
 
 export type StudioTheme = 'dark' | 'light'
 
@@ -308,36 +315,44 @@ export default function App() {
             </div>
 
             <div className={cn('flex-1 min-h-0 overflow-hidden', phase === 'returning' && 'is-sinking')}>
-              {activeTab === 'review' && (
-                <ReviewView
-                  onToast={pushToast}
-                  onCountsChange={() => void syncHubMetrics()}
-                  refreshSignal={refreshSignal}
-                />
-              )}
-              {activeTab === 'data' && <DataDashboardView onToast={pushToast} theme={theme} />}
-              {activeTab === 'queue' && <QueueView onToast={pushToast} />}
-              {activeTab === 'insights' && (
-                <InsightsView
-                  onToast={pushToast}
-                  theme={theme}
-                  onQuickAction={handleQuickAction}
-                />
-              )}
-              {activeTab === 'inbox' && (
-                <InboxView
-                  onToast={pushToast}
-                  onNavigate={(tab) => enterModule(tab)}
-                  onUnreadChange={(n) => setMetrics((m) => ({ ...m, unreadCount: n }))}
-                />
-              )}
-              {activeTab === 'settings' && (
-                <SettingsView
-                  onToast={pushToast}
-                  theme={theme}
-                  onThemeChange={setTheme}
-                />
-              )}
+              <Suspense
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center text-[13px] text-[var(--text-muted)]">
+                    正在加载工作区...
+                  </div>
+                }
+              >
+                {activeTab === 'review' && (
+                  <ReviewView
+                    onToast={pushToast}
+                    onCountsChange={() => void syncHubMetrics()}
+                    refreshSignal={refreshSignal}
+                  />
+                )}
+                {activeTab === 'data' && <DataDashboardView onToast={pushToast} theme={theme} />}
+                {activeTab === 'queue' && <QueueView onToast={pushToast} />}
+                {activeTab === 'insights' && (
+                  <InsightsView
+                    onToast={pushToast}
+                    theme={theme}
+                    onQuickAction={handleQuickAction}
+                  />
+                )}
+                {activeTab === 'inbox' && (
+                  <InboxView
+                    onToast={pushToast}
+                    onNavigate={(tab) => enterModule(tab)}
+                    onUnreadChange={(n) => setMetrics((m) => ({ ...m, unreadCount: n }))}
+                  />
+                )}
+                {activeTab === 'settings' && (
+                  <SettingsView
+                    onToast={pushToast}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                  />
+                )}
+              </Suspense>
             </div>
           </div>
         )}

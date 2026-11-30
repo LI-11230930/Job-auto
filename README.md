@@ -110,7 +110,7 @@
 git clone https://github.com/LI-11230930/Job-auto.git
 cd Job-auto
 ```
-Windows 本机开发调试需先构建前端静态资源（`cd frontend && npm ci && npm run build`），随后可直接运行 `start.bat`（自动初始化 `.venv` 并以 Electron 源码模式启动）；如需本地重新打包完整独立 `.exe`，可执行：
+Windows 本机开发调试需先构建前端静态资源（`cd frontend && npm ci && npm run build`），随后可通过 `python -m job_agent.cli up --app` 或 `cd desktop && npm start` 启动桌面端；如需本地重新打包完整独立 `.exe`，可执行：
 ```bash
 cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
@@ -191,7 +191,7 @@ cd desktop && npm install && npx electron-builder --win portable nsis --publish 
 
 ```text
 Job-auto/
-├── Job-auto/                   # Python 核心引擎包（采集、Stage1/2/3/4、AI 调度、Web API）
+├── src/                        # Python 核心引擎包（job_agent：采集、Stage1/2/3/4、AI 调度、Web API）
 ├── frontend/                   # React + TypeScript + Tailwind 前端工作台（Vite 构建至 frontend/dist）
 ├── desktop/                    # Electron 桌面壳、系统托盘、闪屏页、图标资源与打包配置
 │   ├── assets/                 # App 图标（icon.png / icon.ico / icon.svg）
@@ -206,7 +206,6 @@ Job-auto/
 ├── scripts/                    # 开发者本地调试辅助脚本（Releases 安装包用户无需使用）
 ├── tests/                      # 自动化测试套件（pytest + FastAPI + E2EE 端到端测试）
 ├── .github/workflows/          # GitHub Actions 自动化测试与 v* 标签发布流水线（release.yml）
-├── start.bat                   # Windows 本地源码一键调试入口（Releases 安装包用户无需使用）
 ├── pyproject.toml              # Python 项目元数据与依赖清单
 └── .env.example                # 本地环境变量示例模板
 ```
