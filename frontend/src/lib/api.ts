@@ -1,0 +1,440 @@
+export interface CompanyCheckInfo {
+  risk_level: 'pass' | 'warning' | 'severe' | 'unknown' | string
+  risk_summary: string
+  reg_status?: string
+  tags?: string[]
+  checked_at?: string
+  provider?: string
+}
+
+export interface ReviewReason {
+  dimension?: string
+  evidence?: string
+  score?: number
+}
+
+export interface PackageSummary {
+  package_id: number
+  job_id: number
+  match_id: number
+  resume_pdf_path: string
+  diff_md_path: string
+  qa: Record<string, string>
+  greeting: string
+  retry_count: number
+  factcheck_status: string
+  package_created_at: string
+  score: number
+  ai_score?: number
+  custom_rule_score?: number
+  custom_rule_hits?: string[]
+  reasons: (ReviewReason | string)[]
+  gaps: string[]
+  strategy: Record<string, unknown>
+  model: string
+  source: string
+  company: string
+  title: string
+  cities: string[]
+  job_type: string
+  deadline: string
+  url: string
+  apply_channel: string
+  company_logo_url?: string
+  job_status: string
+  jd_text: string
+  decision: string
+  decision_reason: string
+  application_status: string
+  company_check?: CompanyCheckInfo
+  diff_md_text?: string
+  pdf_exists?: boolean
+}
+
+export interface PackagesResponse {
+  packages: PackageSummary[]
+  applications_count: number
+  campus_count: number
+  intern_count: number
+  global_filter_active: boolean
+  global_filter_summary: string
+}
+
+export interface DashboardJobItem {
+  id: number
+  source: string
+  source_raw: string
+  source_label: string
+  company: string
+  title: string
+  cities: string[]
+  job_type: string
+  apply_channel: string
+  channel_label: string
+  deadline: string
+  status: string
+  url: string
+  match_score: number | null
+  package_id: number | null
+  created_at: string
+  custom_passed: boolean
+  custom_score: number
+  custom_hits: string[]
+  company_logo_url?: string
+  company_check?: CompanyCheckInfo
+}
+
+export interface JobsDashboardResponse {
+  status: string
+  summary: {
+    total_jobs: number
+    active_jobs: number
+    filtered_out_jobs: number
+    matched_jobs: number
+    packages_count: number
+    unique_companies: number
+    recent_24h: number
+    custom_filter_active: boolean
+    custom_filter_summary: string
+    custom_passed_jobs: number
+    matched_query_count: number
+    returned_count: number
+  }
+  breakdowns: {
+    by_source: { key: string; label: string; count: number; active: number }[]
+    by_job_type: { key: string; label: string; count: number }[]
+    by_channel: { key: string; label: string; count: number }[]
+    top_cities: { city: string; count: number }[]
+    daily_trend: { date: string; count: number }[]
+  }
+  recent_runs: {
+    id: number
+    run_type: string
+    status: string
+    stats: Record<string, unknown>
+    started_at: string
+  }[]
+  jobs: DashboardJobItem[]
+}
+
+export interface ApplicationItem {
+  id: number
+  job_id: number
+  package_id: number | null
+  channel: string
+  mode: string
+  status: string
+  submitted_at: string
+  notes: string
+  updated_at: string
+  company: string
+  title: string
+  cities: string[]
+  job_type: string
+  url: string
+  source: string
+  apply_channel: string
+  apply_target: string
+  company_logo_url?: string
+  deadline: string
+  jd_text: string
+  resume_pdf_path: string
+  greeting: string
+  qa: Record<string, string>
+  score: number | null
+}
+
+export interface Stage5OverviewResponse {
+  status: string
+  reminders: {
+    total_alerts: number
+    summary_text: string
+    deadline_soon?: { company: string; title: string; deadline: string; status: string }[]
+    stale_pending?: { company: string; title: string; updated_at: string; status: string }[]
+  }
+  weekly_report: {
+    window_days?: number
+    funnel?: {
+      total_jobs?: number
+      active_jobs?: number
+      matches_total?: number
+      high_matches_80plus?: number
+      packages_visible?: number
+      decisions?: { approve?: number; reject?: number; later?: number; pending?: number }
+      applications_total?: number
+      applications_by_status?: Record<string, number>
+      rates?: {
+        approval_rate_pct?: number
+        submission_rate_pct?: number
+        interview_advance_rate_pct?: number
+      }
+    }
+  }
+  rejection_tuning: {
+    rejected_count: number
+    top_keywords: { keyword: string; count: number }[]
+    suggested_excluded_keywords: string[]
+  }
+}
+
+export interface NotificationItem {
+  id: number
+  title: string
+  body: string
+  level: string
+  category: string
+  action_tab: string
+  payload: Record<string, unknown>
+  delivered_channels: string[]
+  is_read: boolean
+  created_at: string
+}
+
+export interface AppSettingsPayload {
+  status?: string
+  llm: {
+    primary_provider: string
+    base_url: string
+    default_model: string
+    lite_model: string
+    api_key_env: string
+    api_key_set: boolean
+    api_key_masked: string
+    fallback_enabled: boolean
+    fallback_provider: string
+    fallback_model: string
+  }
+  llm_presets?: { id: string; label: string; base_url: string; default_model: string; api_key_env: string }[]
+  profile: {
+    graduation_year: number
+    degree: string
+    major: string
+    target_roles: string[]
+    english_level: string
+  }
+  preferences: {
+    primary_cities: string[]
+    secondary_cities: string[]
+    excluded_keywords: string[]
+    custom_filter: {
+      enabled: boolean
+      mode: string
+      base_score: number
+      min_display_score: number
+      city_scope: string
+      rules: {
+        name: string
+        field: string
+        match_mode: string
+        values: string[]
+        action: string
+        score: number
+        enabled: boolean
+      }[]
+    }
+  }
+  scoring: {
+    min_score_for_package: number
+    daily_top_n: number
+  }
+  company_check: {
+    enabled: boolean
+    provider: string
+    mcp_url: string
+    api_key_env: string
+    api_key_set: boolean
+    api_key_masked: string
+    min_score_to_check: number
+    cache_days: number
+    auto_reject_severe_risk: boolean
+  }
+  company_check_presets?: { id: string; label: string; mcp_url: string; default_key_env: string; hint?: string }[]
+  notifications: {
+    provider: string
+    email_preset: string
+    email_to: string
+    smtp_host: string
+    smtp_port: number
+    smtp_security: string
+    smtp_user: string
+    smtp_pass_set: boolean
+    smtp_pass_masked: string
+  }
+  cloud_relay: {
+    enabled: boolean
+    provider: string
+    endpoint_url: string
+    pairing_id: string
+    ttl_days: number
+    auto_fallback_to_email: boolean
+    relay_secret_set: boolean
+    relay_secret_masked: string
+  }
+  master?: {
+    loaded: boolean
+    version_tag: string | null
+    bullets?: number
+    bullets_count?: number
+    qa_count?: number
+  }
+}
+
+function readApiToken(): string {
+  if (typeof document === 'undefined') return ''
+  return document.querySelector<HTMLMetaElement>('meta[name="job-auto-token"]')?.content?.trim() || ''
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = readApiToken()
+  const method = (init?.method || 'GET').toUpperCase()
+  const headers = new Headers(init?.headers)
+  if (token && method !== 'GET' && method !== 'HEAD') {
+    headers.set('X-JobAuto-Token', token)
+  }
+  const res = await fetch(url, { ...init, headers })
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const errBody = (await res.json()) as { detail?: string; error?: string }
+      detail = errBody.detail || errBody.error || detail
+    } catch {
+      // ignore json parse failure
+    }
+    throw new Error(detail)
+  }
+  return (await res.json()) as T
+}
+
+export const api = {
+  fetchPackages: (params: { decision?: string; job_type?: string; min_score?: number; ignore_global_filter?: boolean } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.decision) sp.set('decision', params.decision)
+    if (params.job_type) sp.set('job_type', params.job_type)
+    if (params.min_score !== undefined) sp.set('min_score', String(params.min_score))
+    if (params.ignore_global_filter) sp.set('ignore_global_filter', 'true')
+    return requestJson<PackagesResponse>(`/api/packages?${sp.toString()}`)
+  },
+
+  fetchPackageDetail: (packageId: number) =>
+    requestJson<PackageSummary>(`/api/packages/${packageId}`),
+
+  submitDecision: (packageId: number, decision: 'approve' | 'reject' | 'later', reason = '') =>
+    requestJson<{ status: string; decision_id: number; application_id: number | null }>(
+      `/api/packages/${packageId}/decision`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reason }),
+      },
+    ),
+
+  fetchJobsDashboard: (params: { source?: string; job_type?: string; status?: string; q?: string; only_custom_matched?: boolean; limit?: number } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.source) sp.set('source', params.source)
+    if (params.job_type) sp.set('job_type', params.job_type)
+    if (params.status) sp.set('status', params.status)
+    if (params.q) sp.set('q', params.q)
+    if (params.only_custom_matched) sp.set('only_custom_matched', 'true')
+    if (params.limit) sp.set('limit', String(params.limit))
+    return requestJson<JobsDashboardResponse>(`/api/data/jobs-dashboard?${sp.toString()}`)
+  },
+
+  verifyCompany: (company: string, force = false) =>
+    requestJson<{ status: string; company_check: CompanyCheckInfo }>('/api/company-check/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company, force }),
+    }),
+
+  batchFreeCompanyCheck: (limit = 50) =>
+    requestJson<{ status: string; processed: number; tier1_cleared: number; tier2_pass: number; tier2_warning: number; tier2_severe: number }>(
+      '/api/company-check/batch-free',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit, probe_website: true }),
+      },
+    ),
+
+  archiveExpiredJobs: () =>
+    requestJson<{ status: string; checked: number; archived: number }>('/api/data/archive-expired', {
+      method: 'POST',
+    }),
+
+  fetchApplications: (params: { status?: string; job_type?: string } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.status) sp.set('status', params.status)
+    if (params.job_type) sp.set('job_type', params.job_type)
+    return requestJson<{ applications: ApplicationItem[] }>(`/api/applications?${sp.toString()}`)
+  },
+
+  updateApplicationStatus: (applicationId: number, status: string, notes?: string) =>
+    requestJson<{ status: string }>(`/api/applications/${applicationId}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, notes }),
+    }),
+
+  openApplicationInEdge: (applicationId: number) =>
+    requestJson<{ status: string; ok?: boolean }>(`/api/applications/${applicationId}/open-edge`, {
+      method: 'POST',
+    }),
+
+  prepareDelivery: () =>
+    requestJson<{ status: string; prepared_count: number; checklist_path: string }>('/api/prepare-delivery', {
+      method: 'POST',
+    }),
+
+  exportAutofill: () =>
+    requestJson<{ status: string; backup_path?: string; basic_fields_filled?: number }>('/api/export-autofill', {
+      method: 'POST',
+    }),
+
+  fetchStage5Overview: (days = 7) =>
+    requestJson<Stage5OverviewResponse>(`/api/stage5/overview?days=${days}`),
+
+  applyRejectionTuning: (keywords?: string[]) =>
+    requestJson<{ status: string; added_keywords: string[] }>('/api/stage5/apply-rejection-tuning', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keywords }),
+    }),
+
+  triggerExpandOnly: () =>
+    requestJson<{ status: string }>('/api/stage5/expand-only', { method: 'POST' }),
+
+  triggerRunScreen: () =>
+    requestJson<{ status: string }>('/api/stage5/run-screen', { method: 'POST' }),
+
+  fetchNotifications: (unreadOnly = false) =>
+    requestJson<{ status: string; unread_count: number; items: NotificationItem[] }>(
+      `/api/notifications?unread_only=${unreadOnly ? 'true' : 'false'}&limit=50`,
+    ),
+
+  markNotificationsRead: (ids?: number[]) =>
+    requestJson<{ status: string; marked: number; unread_count: number }>('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids ?? null }),
+    }),
+
+  sendTestNotification: () =>
+    requestJson<{ status: string }>('/api/notifications/test', { method: 'POST' }),
+
+  fetchSettings: () => requestJson<AppSettingsPayload>('/api/system/settings'),
+
+  saveSettings: (payload: Record<string, unknown>) =>
+    requestJson<{ status: string; updated_env_keys?: string[] }>('/api/system/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  testLlm: () => requestJson<{ status: string; message?: string; error?: string }>('/api/system/test-llm', { method: 'POST' }),
+  testCompanyCheck: () =>
+    requestJson<{ status: string; message?: string; error?: string }>('/api/system/test-company-check', { method: 'POST' }),
+  testEmail: () => requestJson<{ status: string; error?: string }>('/api/system/test-email', { method: 'POST' }),
+
+  seedDemoWorkspace: () =>
+    requestJson<{ status: string; packages_created: number }>('/api/system/seed-demo', { method: 'POST' }),
+}
