@@ -190,21 +190,39 @@ export interface NotificationItem {
   created_at: string
 }
 
+export interface LlmPresetItem {
+  id: string
+  label: string
+  mode?: 'gemini' | 'openai_compat' | string
+  base_url: string
+  configured_base_url?: string
+  default_model: string
+  configured_model?: string
+  api_key_env: string
+  requires_key?: boolean
+  api_key_set?: boolean
+  api_key_masked?: string
+  hint?: string
+}
+
 export interface AppSettingsPayload {
   status?: string
   llm: {
     primary_provider: string
+    primary_provider_label?: string
     base_url: string
     default_model: string
-    lite_model: string
+    lite_model?: string
+    provider_models?: Record<string, string>
+    provider_base_urls?: Record<string, string>
     api_key_env: string
     api_key_set: boolean
     api_key_masked: string
     fallback_enabled: boolean
-    fallback_provider: string
+    fallback_provider?: string
     fallback_model: string
   }
-  llm_presets?: { id: string; label: string; base_url: string; default_model: string; api_key_env: string }[]
+  llm_presets?: LlmPresetItem[]
   profile: {
     graduation_year: number
     degree: string
@@ -430,7 +448,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  testLlm: () => requestJson<{ status: string; message?: string; error?: string }>('/api/system/test-llm', { method: 'POST' }),
+  testLlm: () =>
+    requestJson<{ ok?: boolean; status?: string; provider?: string; model?: string; message?: string; error?: string }>(
+      '/api/system/test-llm',
+      { method: 'POST' },
+    ),
   testCompanyCheck: () =>
     requestJson<{ status: string; message?: string; error?: string }>('/api/system/test-company-check', { method: 'POST' }),
   testEmail: () => requestJson<{ status: string; error?: string }>('/api/system/test-email', { method: 'POST' }),

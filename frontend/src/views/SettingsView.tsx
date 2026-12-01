@@ -21,8 +21,10 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
   const [dirty, setDirty] = useState(false)
 
   const [primaryProvider, setPrimaryProvider] = useState('gemini_interactions')
-  const [defaultModel, setDefaultModel] = useState('gemini-3.8-flash')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [defaultModel, setDefaultModel] = useState('')
   const [apiKeyInput, setApiKeyInput] = useState('')
+  const [testingLlm, setTestingLlm] = useState(false)
 
   const [major, setMajor] = useState('')
   const [gradYear, setGradYear] = useState(2027)
@@ -46,7 +48,8 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
       const res = await api.fetchSettings()
       setData(res)
       setPrimaryProvider(res.llm?.primary_provider || 'gemini_interactions')
-      setDefaultModel(res.llm?.default_model || 'gemini-3.8-flash')
+      setBaseUrl(res.llm?.base_url || '')
+      setDefaultModel(res.llm?.default_model || '')
       setMajor(res.profile?.major || '')
       setGradYear(Number(res.profile?.graduation_year || 2027))
       setPrimaryCities((res.preferences?.primary_cities ?? []).join(', '))
@@ -69,13 +72,14 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
     void load()
   }, [load])
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setSaving(true)
     try {
       const payload: Record<string, unknown> = {
         llm: {
           primary_provider: primaryProvider,
-          default_model: defaultModel,
+          base_url: baseUrl.trim(),
+          default_model: defaultModel.trim(),
           ...(apiKeyInput.trim() ? { api_key: apiKeyInput.trim() } : {}),
         },
         profile: {
@@ -106,10 +110,17 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
       setApiKeyInput('')
       setCcApiKey('')
       setDirty(false)
-      onToast('配置已安全保存至本地 YAML 与 .env', 'ok')
+      onToast(
+        defaultModel.trim()
+          ? `配置已保存（当前模型：${defaultModel.trim()}）`
+          : '配置已安全保存至本地 YAML 与 .env',
+        'ok',
+      )
       await load()
+      return true
     } catch (err) {
       onToast(err instanceof Error ? err.message : '保存失败', 'error')
+      return false
     } finally {
       setSaving(false)
     }
@@ -126,6 +137,13 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
 
   const llmPresets = data?.llm_presets ?? []
   const ccPresets = data?.company_check_presets ?? []
+  const providerModels = data?.llm?.provider_models ?? {}
+  const activeSavedProvider = data?.llm?.primary_provider || ''
+  const activeSavedModel = data?.llm?.default_model || ''
+  const selectedPreset = llmPresets.find((p) => p.id === primaryProvider)
+  const selectedKeySet = selectedPreset?.api_key_set ?? (primaryProvider === activeSavedProvider && data?.llm?.api_key_set)
+  const selectedKeyMasked =
+    selectedPreset?.api_key_masked ?? (primaryProvider === activeSavedProvider ? data?.llm?.api_key_masked : '')
 
   return (
     <div className="mx-auto flex h-full w-full max-w-[900px] flex-col items-center gap-4 overflow-hidden">
@@ -164,30 +182,48 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
         {/* 1. AI 引擎 */}
         {section === 'llm' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">AI 大模型路由与本地密钥</h2>
-                <p className="text-[12px] text-[var(--text-secondary)]">密钥仅隔离保存在本机 .env 中，界面回显自动脱敏</p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  各厂商模型由你自定义填写，保存后生效并在对应厂商卡片下显示；密钥仅隔离保存在本机 .env
+                </p>
               </div>
-              <Badge tone={data?.llm?.api_key_set ? 'pass' : 'warn'}>
-                {data?.llm?.api_key_set ? `已配置 (${data.llm.api_key_masked})` : '未配置密钥'}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={activeSavedModel ? 'signal' : 'neutral'}>
+                  {activeSavedModel
+                    ? `生效中 · ${data?.llm?.primary_provider_label || activeSavedProvider} · ${activeSavedModel}`
+                    : '尚未配置生效模型'}
+                </Badge>
+                <Badge tone={selectedKeySet ? 'pass' : 'warn'}>
+                  {selectedPreset?.requires_key === false
+                    ? '本地服务（免 Key）'
+                    : selectedKeySet
+                      ? `密钥已就绪${selectedKeyMasked ? ` (${selectedKeyMasked})` : ''}`
+                      : '未配置密钥'}
+                </Badge>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {llmPresets.map((p) => {
                 const selected = primaryProvider === p.id
+                const isActiveSaved = activeSavedProvider === p.id && Boolean(activeSavedModel)
+                const savedForCard = (p.configured_model ?? providerModels[p.id] ?? '').trim()
+                const draftTrimmed = defaultModel.trim()
+                const hasUnsavedDiff = selected && draftTrimmed !== savedForCard
                 return (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => {
                       setPrimaryProvider(p.id)
-                      if (p.default_model) setDefaultModel(p.default_model)
-                      setDirty(true)
+                      setBaseUrl(p.configured_base_url || p.base_url || '')
+                      setDefaultModel(savedForCard)
+                      setDirty(p.id !== activeSavedProvider || savedForCard !== activeSavedModel)
                     }}
                     className={cn(
-                      'flex items-center justify-between rounded-2xl border p-4 text-left cursor-pointer',
+                      'flex items-center justify-between gap-3 rounded-2xl border p-4 text-left cursor-pointer',
                       selected
                         ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]',
@@ -195,50 +231,103 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
                   >
                     <div className="min-w-0">
                       <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{p.label}</div>
-                      <div className="mt-0.5 font-mono-num text-[11.5px] text-[var(--text-muted)]">
-                        {p.default_model || 'custom-model'}
+                      <div className="mt-1 font-mono-num text-[11.5px] truncate">
+                        {hasUnsavedDiff ? (
+                          <span className="text-[var(--amber)]">
+                            待保存：{draftTrimmed || '未填写'}
+                            {savedForCard ? `（已保存：${savedForCard}）` : ''}
+                          </span>
+                        ) : savedForCard ? (
+                          <span className={cn(isActiveSaved ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-secondary)]')}>
+                            {savedForCard}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--text-muted)]">未配置模型</span>
+                        )}
                       </div>
                     </div>
-                    <Badge tone={selected ? 'signal' : 'neutral'}>{selected ? '主力引擎' : '切换'}</Badge>
+                    <Badge tone={isActiveSaved ? 'pass' : selected ? 'signal' : 'neutral'}>
+                      {isActiveSaved ? '生效中' : selected ? '当前选中' : savedForCard ? '已配 · 切换' : '切换'}
+                    </Badge>
                   </button>
                 )
               })}
             </div>
 
+            {selectedPreset?.hint && (
+              <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2 text-[12px] text-[var(--text-secondary)]">
+                {selectedPreset.hint}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">主力模型 ID</label>
+                <label className="text-[11.5px] text-[var(--text-muted)]">主力模型 ID（由你自定义）</label>
                 <input
                   value={defaultModel}
                   onChange={(e) => { setDefaultModel(e.target.value); setDirty(true) }}
+                  placeholder="输入要使用的模型名，保存后在上方厂商下显示"
                   className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">更新 API Key（留空保持不变）</label>
+                <label className="text-[11.5px] text-[var(--text-muted)]">
+                  {selectedPreset?.requires_key === false
+                    ? `可选 Key（${selectedPreset.api_key_env}，本地通常免填）`
+                    : `更新 ${selectedPreset?.api_key_env || 'API Key'}（留空保持不变）`}
+                </label>
                 <input
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => { setApiKeyInput(e.target.value); setDirty(true) }}
-                  placeholder="sk-... 或 AIza..."
+                  placeholder={selectedKeySet ? '已配置，留空保持现有密钥' : 'sk-... 或 AIza...'}
                   className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
                 />
               </div>
+              {selectedPreset?.mode !== 'gemini' && (
+                <div className="sm:col-span-2">
+                  <label className="text-[11.5px] text-[var(--text-muted)]">接口 Base URL（兼容 OpenAI /v1 端点）</label>
+                  <input
+                    value={baseUrl}
+                    onChange={(e) => { setBaseUrl(e.target.value); setDirty(true) }}
+                    placeholder="https://api.example.com/v1"
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             <Button
               variant="outline"
               size="sm"
+              disabled={testingLlm || saving}
               onClick={async () => {
+                if (!defaultModel.trim()) {
+                  onToast('请先填写主力模型 ID 再测试连通性', 'error')
+                  return
+                }
+                setTestingLlm(true)
                 try {
+                  if (dirty) {
+                    const ok = await handleSave()
+                    if (!ok) return
+                  }
                   const res = await api.testLlm()
-                  onToast(res.message || res.error || '大模型测试完成', res.status === 'ok' ? 'ok' : 'error')
+                  const ok = Boolean(res.ok || res.status === 'ok')
+                  onToast(
+                    ok
+                      ? `连通成功 · ${res.provider || primaryProvider} · ${res.model || defaultModel.trim()}`
+                      : res.error || res.message || '大模型连通测试失败',
+                    ok ? 'ok' : 'error',
+                  )
                 } catch (err) {
                   onToast(err instanceof Error ? err.message : '连通测试失败', 'error')
+                } finally {
+                  setTestingLlm(false)
                 }
               }}
             >
-              测试大模型连通性
+              {testingLlm ? '测试中...' : dirty ? '保存并测试连通性' : '测试大模型连通性'}
             </Button>
           </div>
         )}

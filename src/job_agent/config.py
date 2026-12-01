@@ -115,10 +115,12 @@ class ScoringConfig(BaseModel):
 class LLMConfig(BaseModel):
     primary_provider: str = "gemini_interactions"
     base_url: str = ""
-    default_model: str = "gemini-3.5-flash-lite"
-    reasoning_model: str = "gemini-3.5-flash-lite"
-    lite_model: str = "gemini-3.5-flash-lite"
+    default_model: str = ""
+    reasoning_model: str = ""
+    lite_model: str = ""
     api_key_env: str = "GEMINI_API_KEY"
+    provider_models: dict[str, str] = Field(default_factory=dict)
+    provider_base_urls: dict[str, str] = Field(default_factory=dict)
     fallback_enabled: bool = False
     fallback_provider: str = "openai_compat"
     fallback_base_url: str = ""

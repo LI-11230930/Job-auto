@@ -24,17 +24,42 @@ const MOCK_METRICS: HubMetrics = {
 const MOCK_SETTINGS = {
   status: 'ok',
   llm_presets: [
-    { id: 'gemini_interactions', label: 'Google Gemini（官方 Key）', default_model: 'gemini-3.5-flash-lite' },
-    { id: 'deepseek', label: 'DeepSeek（深度求索）', default_model: 'deepseek-chat' },
+    {
+      id: 'gemini_interactions',
+      label: 'Google Gemini（官方 Key）',
+      mode: 'gemini',
+      base_url: '',
+      default_model: '',
+      configured_model: 'gemini-3.8-flash',
+      api_key_env: 'GEMINI_API_KEY',
+      requires_key: true,
+      api_key_set: true,
+      api_key_masked: 'AIz...demo',
+    },
+    {
+      id: 'deepseek',
+      label: 'DeepSeek（深度求索）',
+      mode: 'openai_compat',
+      base_url: 'https://api.deepseek.com/v1',
+      default_model: '',
+      configured_model: '',
+      api_key_env: 'DEEPSEEK_API_KEY',
+      requires_key: true,
+      api_key_set: false,
+      api_key_masked: '',
+    },
   ],
   company_check_presets: [
     { id: 'free_local', label: '免费两层核验', mcp_url: '', default_key_env: '' },
   ],
   llm: {
     primary_provider: 'gemini_interactions',
+    primary_provider_label: 'Google Gemini（官方 Key）',
     base_url: '',
-    default_model: 'gemini-3.5-flash-lite',
-    reasoning_model: 'gemini-2.5-flash',
+    default_model: 'gemini-3.8-flash',
+    reasoning_model: 'gemini-3.8-flash',
+    provider_models: { gemini_interactions: 'gemini-3.8-flash' },
+    provider_base_urls: {},
     api_key_env: 'GEMINI_API_KEY',
     api_key_set: true,
     api_key_masked: 'AIz...demo',
@@ -136,7 +161,23 @@ describe('Job-auto Frontend Workbench', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Google Gemini（官方 Key）')).toBeInTheDocument()
+      // Saved model is displayed directly under configured provider; unconfigured provider shows empty prompt
+      expect(screen.getByText('gemini-3.8-flash')).toBeInTheDocument()
+      expect(screen.getByText('未配置模型')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('gemini-3.8-flash')).toBeInTheDocument()
     })
+
+    // Switching to unconfigured provider clears model box & reveals Base URL field
+    fireEvent.click(screen.getByText('DeepSeek（深度求索）'))
+    expect(screen.getByDisplayValue('https://api.deepseek.com/v1')).toBeInTheDocument()
+    const modelInput = screen.getByPlaceholderText(/输入要使用的模型名/) as HTMLInputElement
+    expect(modelInput.value).toBe('')
+    fireEvent.change(modelInput, { target: { value: 'deepseek-reasoner' } })
+    expect(screen.getByText(/待保存：deepseek-reasoner/)).toBeInTheDocument()
+
+    // Switch back to Google Gemini before switching sections
+    fireEvent.click(screen.getByText('Google Gemini（官方 Key）'))
+    expect(screen.getByDisplayValue('gemini-3.8-flash')).toBeInTheDocument()
 
     // Switch across remaining 5 tabs cleanly without crashing
     fireEvent.click(screen.getByRole('button', { name: /求职画像/ }))

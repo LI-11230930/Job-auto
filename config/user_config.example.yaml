@@ -39,11 +39,10 @@ scoring:
 
 llm:
   primary_provider: "gemini_interactions"
-  # 说明：Gemini 4 Hydrogen 为 Antigravity 对话面板模型名；
-  # Gemini Developer API 中常规任务使用 gemini-3.8-flash，疑难/复杂推理任务使用 gemini-4-argon。
-  default_model: "gemini-3.8-flash"
-  reasoning_model: "gemini-4-argon"
-  lite_model: "gemini-3.5-flash-lite"
+  # 常规与推理模型均可直接在桌面设置页按厂商自由切换填写（如 gemini-3.8-flash、deepseek-chat 等）
+  default_model: ""
+  reasoning_model: ""
+  lite_model: ""
   api_key_env: "GEMINI_API_KEY"
   fallback_enabled: false
 

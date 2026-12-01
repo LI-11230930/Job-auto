@@ -306,9 +306,40 @@ def read_safe_app_settings(
 
     from .filters import REFERENCE_FILTER_TEMPLATES
 
+    provider_models: dict[str, str] = {
+        str(k): str(v).strip()
+        for k, v in (cfg.llm.provider_models or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    if (cfg.llm.default_model or "").strip():
+        provider_models[str(llm_preset["id"])] = str(cfg.llm.default_model).strip()
+
+    provider_base_urls: dict[str, str] = {
+        str(k): str(v).strip()
+        for k, v in (cfg.llm.provider_base_urls or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    if (cfg.llm.base_url or "").strip():
+        provider_base_urls[str(llm_preset["id"])] = str(cfg.llm.base_url).strip()
+
+    annotated_llm_presets: list[dict[str, Any]] = []
+    for p in LLM_PROVIDER_PRESETS.values():
+        pid = str(p["id"])
+        p_env = str(p.get("api_key_env") or "LLM_API_KEY").strip()
+        p_key_raw = env_map.get(p_env, "")
+        annotated_llm_presets.append(
+            {
+                **p,
+                "configured_model": provider_models.get(pid, ""),
+                "configured_base_url": provider_base_urls.get(pid) or str(p.get("base_url") or ""),
+                "api_key_set": bool(p_key_raw) or (p.get("requires_key") is False),
+                "api_key_masked": _mask_secret(p_key_raw),
+            }
+        )
+
     return {
         "status": "ok",
-        "llm_presets": list(LLM_PROVIDER_PRESETS.values()),
+        "llm_presets": annotated_llm_presets,
         "email_presets": list(EMAIL_PROVIDER_PRESETS.values()),
         "push_presets": list(PUSH_PROVIDER_PRESETS.values()),
         "filter_reference_templates": REFERENCE_FILTER_TEMPLATES,
@@ -317,11 +348,14 @@ def read_safe_app_settings(
         ],
         "llm": {
             "primary_provider": cfg.llm.primary_provider,
+            "primary_provider_label": llm_preset.get("label", cfg.llm.primary_provider),
             "base_url": cfg.llm.base_url or llm_preset.get("base_url", ""),
             "default_model": cfg.llm.default_model,
             "reasoning_model": cfg.llm.reasoning_model,
+            "provider_models": provider_models,
+            "provider_base_urls": provider_base_urls,
             "api_key_env": llm_env_name,
-            "api_key_set": bool(llm_key_raw),
+            "api_key_set": bool(llm_key_raw) or (llm_preset.get("requires_key") is False),
             "api_key_masked": _mask_secret(llm_key_raw),
             "fallback_enabled": cfg.llm.fallback_enabled,
             "fallback_base_url": cfg.llm.fallback_base_url,
@@ -417,12 +451,28 @@ def save_app_settings(
     if "llm" in payload and isinstance(payload["llm"], dict):
         lin = payload["llm"]
         preset = resolve_llm_preset(lin.get("primary_provider"))
+        provider_id = str(preset["id"])
         sec = dict(raw_cfg.get("llm") or {})
-        sec["primary_provider"] = str(preset["id"])
+        sec["primary_provider"] = provider_id
         sec["base_url"] = str(lin.get("base_url") if lin.get("base_url") is not None else preset.get("base_url", "")).strip()
-        sec["default_model"] = str(lin.get("default_model") or preset.get("default_model") or "gemini-3.5-flash-lite").strip()
-        sec["reasoning_model"] = str(lin.get("reasoning_model") or sec["default_model"]).strip()
-        sec["lite_model"] = sec["default_model"]
+        saved_model = str(lin.get("default_model") or "").strip()
+        sec["default_model"] = saved_model
+        sec["reasoning_model"] = str(lin.get("reasoning_model") or saved_model).strip()
+        sec["lite_model"] = saved_model
+        p_models = dict(sec.get("provider_models") or {})
+        if saved_model:
+            p_models[provider_id] = saved_model
+        else:
+            p_models.pop(provider_id, None)
+        sec["provider_models"] = p_models
+
+        p_bases = dict(sec.get("provider_base_urls") or {})
+        if sec["base_url"]:
+            p_bases[provider_id] = sec["base_url"]
+        else:
+            p_bases.pop(provider_id, None)
+        sec["provider_base_urls"] = p_bases
+
         env_name = str(lin.get("api_key_env") or preset.get("api_key_env") or "LLM_API_KEY").strip()
         sec["api_key_env"] = env_name
         sec["fallback_enabled"] = bool(lin.get("fallback_enabled", False))

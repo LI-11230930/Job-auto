@@ -746,4 +746,62 @@ def test_user_defined_rule_scoring_override_and_data_dashboard(
     assert dig["packages_count"] == len(pkgs_after)
 
 
+def test_custom_model_switching_and_per_provider_saved_display(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from job_agent.presets import LLM_PROVIDER_PRESETS
+
+    # 1. Built-in presets must NOT pre-populate hardcoded model names
+    for pid, preset in LLM_PROVIDER_PRESETS.items():
+        assert preset["default_model"] == "", f"Preset {pid} still hardcodes default_model"
+
+    (tmp_path / "config").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "data").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(
+        "job_agent.settings_store.query_daily_email_schedule",
+        lambda: {"supported": True, "enabled": False, "send_time": "16:00", "timezone": "UTC+8"},
+    )
+    monkeypatch.setenv("JOB_AUTO_ROOT", str(tmp_path))
+
+    # 2. Save Google Gemini with gemini-3.8-flash
+    save_app_settings(
+        {
+            "llm": {
+                "primary_provider": "gemini_interactions",
+                "default_model": "gemini-3.8-flash",
+                "api_key": "AIza-test-key-1234",
+            }
+        },
+        root=tmp_path,
+    )
+    snap1 = read_safe_app_settings(root=tmp_path)
+    assert snap1["llm"]["primary_provider"] == "gemini_interactions"
+    assert snap1["llm"]["default_model"] == "gemini-3.8-flash"
+    assert snap1["llm"]["provider_models"]["gemini_interactions"] == "gemini-3.8-flash"
+    presets1 = {p["id"]: p for p in snap1["llm_presets"]}
+    assert presets1["gemini_interactions"]["configured_model"] == "gemini-3.8-flash"
+    assert presets1["deepseek"]["configured_model"] == ""
+
+    # 3. Configure and switch to DeepSeek without erasing Gemini's saved model
+    save_app_settings(
+        {
+            "llm": {
+                "primary_provider": "deepseek",
+                "base_url": "https://api.deepseek.com/v1",
+                "default_model": "deepseek-chat",
+                "api_key": "sk-ds-test-5678",
+            }
+        },
+        root=tmp_path,
+    )
+    snap2 = read_safe_app_settings(root=tmp_path)
+    assert snap2["llm"]["primary_provider"] == "deepseek"
+    assert snap2["llm"]["default_model"] == "deepseek-chat"
+    presets2 = {p["id"]: p for p in snap2["llm_presets"]}
+    assert presets2["gemini_interactions"]["configured_model"] == "gemini-3.8-flash"
+    assert presets2["deepseek"]["configured_model"] == "deepseek-chat"
+    assert presets2["openai"]["configured_model"] == ""
+
+
+
 

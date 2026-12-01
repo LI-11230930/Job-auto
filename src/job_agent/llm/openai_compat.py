@@ -214,11 +214,19 @@ def test_llm_connection(
     project_root: Path | None = None,
 ) -> dict[str, Any]:
     """Run a tiny JSON ping against the configured primary LLM provider."""
+    active_model = (cfg.llm.default_model or "").strip()
+    if not active_model:
+        return {
+            "ok": False,
+            "provider": cfg.llm.primary_provider,
+            "model": "",
+            "error": "请先在「设置 -> AI 引擎」中填写并保存主力模型 ID",
+        }
     provider = build_llm_provider(cfg, project_root=project_root)
     asset = PromptAsset(
         task="health_ping",
         prompt_version="1.0",
-        recommended_model=cfg.llm.default_model or "gemini-3.5-flash-lite",
+        recommended_model=active_model,
         temperature=0.0,
         system_instruction='Return ONLY JSON {"ok": true, "pong": "ready"}.',
         response_schema={
@@ -231,18 +239,18 @@ def test_llm_connection(
         res = provider.generate_json(
             asset=asset,
             payload={"ping": "job-auto"},
-            model_override=cfg.llm.default_model or None,
+            model_override=active_model,
         )
         return {
             "ok": True,
             "provider": cfg.llm.primary_provider,
-            "model": cfg.llm.default_model,
+            "model": active_model,
             "reply": res,
         }
     except (RuntimeError, OSError, httpx.HTTPError, ValueError, KeyError, json.JSONDecodeError) as exc:
         return {
             "ok": False,
             "provider": cfg.llm.primary_provider,
-            "model": cfg.llm.default_model,
+            "model": active_model,
             "error": str(exc),
         }

@@ -127,7 +127,7 @@ export default function App() {
           next.unreadCount = notifRes.value.unread_count ?? 0
         }
         if (setRes.status === 'fulfilled') {
-          const model = setRes.value.llm?.default_model || 'gemini-3.8-flash'
+          const model = setRes.value.llm?.default_model || '未配置模型'
           next.modelLabel = `${model} · 本地配置`
         }
         return next
