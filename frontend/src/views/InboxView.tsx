@@ -12,7 +12,7 @@ interface InboxViewProps {
   onUnreadChange?: (n: number) => void
 }
 
-const VALID_NAV_TABS: readonly string[] = ['review', 'data', 'queue', 'insights', 'inbox', 'settings']
+const VALID_NAV_TABS: readonly string[] = ['today', 'review', 'data', 'queue', 'insights', 'inbox', 'settings']
 
 export function InboxView({ onToast, onNavigate, onUnreadChange }: InboxViewProps) {
   const [items, setItems] = useState<NotificationItem[]>([])

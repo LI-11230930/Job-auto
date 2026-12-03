@@ -15,7 +15,7 @@ import {
 import { Kbd } from './Kbd'
 import { cn } from '../../lib/utils'
 
-export type NavTab = 'review' | 'data' | 'queue' | 'insights' | 'inbox' | 'settings'
+export type NavTab = 'today' | 'review' | 'data' | 'queue' | 'insights' | 'inbox' | 'settings'
 
 interface CommandItem {
   id: string
@@ -45,7 +45,8 @@ export function CommandPalette({
 
   const commands = useMemo<CommandItem[]>(
     () => [
-      { id: 'nav-review', label: '审阅台', hint: '全屏三栏 AI 剖析与 A4 PDF 精审', group: '页面切换', icon: FileCheck2, run: () => onNavigate('review') },
+      { id: 'nav-today', label: '今日推进', hint: '每日求职时间线、高分待审焦点与快捷行动', group: '页面切换', icon: Sparkles, run: () => onNavigate('today') },
+      { id: 'nav-review', label: '审阅台', hint: 'A4 单页定制简历灯箱与 AI 匹配透镜', group: '页面切换', icon: FileCheck2, run: () => onNavigate('review') },
       { id: 'nav-data', label: '数据全景', hint: 'Bento 趋势图表、渠道分布与抽屉详情', group: '页面切换', icon: Database, run: () => onNavigate('data') },
       { id: 'nav-queue', label: '投递管线', hint: '四列 Kanban 与 Edge 一键直达', group: '页面切换', icon: Kanban, run: () => onNavigate('queue') },
       { id: 'nav-insights', label: '复盘洞察', hint: '转化漏斗、临期预警与策略调优', group: '页面切换', icon: TrendingUp, run: () => onNavigate('insights') },

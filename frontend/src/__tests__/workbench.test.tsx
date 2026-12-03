@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { AstrolabeHub, type HubMetrics } from '../components/AstrolabeHub'
 import { SettingsView } from '../views/SettingsView'
+import { TodayView } from '../views/TodayView'
 import { api } from '../lib/api'
 
 const MOCK_METRICS: HubMetrics = {
@@ -157,7 +158,16 @@ describe('Job-auto Frontend Workbench', () => {
 
     const onToast = vi.fn()
     const onThemeChange = vi.fn()
-    render(<SettingsView onToast={onToast} theme="dark" onThemeChange={onThemeChange} />)
+    const onPaletteChange = vi.fn()
+    render(
+      <SettingsView
+        onToast={onToast}
+        theme="dark"
+        onThemeChange={onThemeChange}
+        palette="cobalt"
+        onPaletteChange={onPaletteChange}
+      />,
+    )
 
     await waitFor(() => {
       expect(screen.getByText('Google Gemini（官方 Key）')).toBeInTheDocument()
@@ -193,7 +203,11 @@ describe('Job-auto Frontend Workbench', () => {
     expect(screen.getByText(/通知提醒/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /外观主题/ }))
-    expect(screen.getByText('深色矿石模式')).toBeInTheDocument()
+    expect(screen.getByText('深色矿石空间')).toBeInTheDocument()
+    expect(screen.getByText('浅色制图空间')).toBeInTheDocument()
+    expect(screen.getByText('松石 · 矿物翡翠')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('松石 · 矿物翡翠'))
+    expect(onPaletteChange).toHaveBeenCalledWith('emerald')
 
     // Trigger save and confirm X-JobAuto-Token header is attached
     fireEvent.click(screen.getByRole('button', { name: /保存本地配置/ }))
@@ -223,5 +237,107 @@ describe('Job-auto Frontend Workbench', () => {
     const postHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers)
     expect(getHeaders.get('X-JobAuto-Token')).toBeNull()
     expect(postHeaders.get('X-JobAuto-Token')).toBe('tok-xyz')
+  })
+
+  it('TodayView renders timeline pipeline, quick-approves top package, and never renders ¥0 pricing', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/api/packages') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            packages: [
+              {
+                package_id: 42,
+                job_id: 7,
+                match_id: 11,
+                company: '清流智能',
+                title: 'AI Agent 后端研发工程师',
+                cities: ['北京', '上海'],
+                score: 93,
+                reasons: ['具备完整 FastAPI + SQLite + 浏览器自动化流水线实战经验'],
+                factcheck_status: '已校验',
+                job_type: '校招',
+                source: 'demo',
+                apply_channel: 'official',
+                deadline: '2026-12-30',
+                url: 'https://example.com/job/7',
+                job_status: 'active',
+                jd_text: 'JD',
+                decision: 'pending',
+                decision_reason: '',
+                application_status: '',
+                qa: {},
+                greeting: '',
+                gaps: [],
+                strategy: {},
+                model: 'gemini-3.8-flash',
+                resume_pdf_path: '',
+                diff_md_path: '',
+                retry_count: 0,
+                package_created_at: '2026-12-03',
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/api/dashboard')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            summary: { active_jobs: 18, recent_24h: 5 },
+            breakdowns: { daily_trend: [] },
+            recent_runs: [],
+            jobs: [{ id: 7, company: '清流智能', title: 'AI Agent 后端研发工程师' }],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/api/applications')) {
+        return new Response(JSON.stringify({ applications: [{ id: 1, status: 'queued' }] }), { status: 200 })
+      }
+      if (url.includes('/api/packages/42/decision') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ status: 'ok', decision_id: 9, application_id: 21 }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const onToast = vi.fn()
+    const onNavigate = vi.fn()
+    const onRefreshHub = vi.fn(async () => {})
+
+    render(
+      <TodayView
+        onToast={onToast}
+        onNavigate={onNavigate}
+        onRefreshHub={onRefreshHub}
+        pendingCount={1}
+        queueCount={1}
+        activeJobs={18}
+        recent24h={5}
+        llmProviderLabel="Google Gemini"
+        llmModel="gemini-3.8-flash"
+        llmKeySet={true}
+        masterLoaded={true}
+        masterVersion="v2026-master"
+        relayEnabled={false}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.getAllByText('清流智能').length).toBeGreaterThan(0)
+      expect(screen.getByText(/匹配 93 分/)).toBeInTheDocument()
+      expect(screen.getByText(/Google Gemini · gemini-3.8-flash/)).toBeInTheDocument()
+    })
+
+    // Ensure zero price / ¥0 text appears anywhere
+    expect(document.body.textContent).not.toMatch(/¥0|\$0|免费试用 7 天/i)
+
+    fireEvent.click(screen.getByRole('button', { name: /通过并入队/ }))
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/packages/42/decision'))).toBe(true)
+      expect(onRefreshHub).toHaveBeenCalled()
+    })
   })
 })

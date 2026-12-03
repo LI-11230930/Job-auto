@@ -20,6 +20,36 @@ let isQuitting = false;
 let lastNotifiedId = 0;
 let notifyTimer = null;
 let lastCacheSyncMs = 0;
+let closePreference = 'ask';
+
+function getWindowPrefsPath() {
+  return path.join(resolveUserDataRoot(), 'logs', 'window_prefs.json');
+}
+
+function loadClosePreference() {
+  try {
+    const p = getWindowPrefsPath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf-8') || '{}');
+      if (parsed.closePreference === 'tray' || parsed.closePreference === 'quit') {
+        closePreference = parsed.closePreference;
+      }
+    }
+  } catch {
+    // ignore invalid prefs file
+  }
+}
+
+function saveClosePreference(pref) {
+  closePreference = pref === 'tray' || pref === 'quit' ? pref : 'ask';
+  try {
+    const p = getWindowPrefsPath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify({ closePreference }), 'utf-8');
+  } catch {
+    // non-fatal
+  }
+}
 
 // Minimal 16x16 PNG (indigo rounded square) encoded as base64 for system tray/window fallback icon
 const TRAY_ICON_DATA_URL =
@@ -350,6 +380,32 @@ function registerIpcHandlers() {
     return ok;
   });
   ipcMain.handle('desktop:check-updates', () => checkGitHubLatestRelease());
+  ipcMain.handle('desktop:set-close-pref', (_event, pref) => {
+    saveClosePreference(pref);
+    return closePreference;
+  });
+  ipcMain.handle('desktop:window-action', (_event, action) => {
+    if (action === 'minimize-tray') {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.hide();
+      }
+      return true;
+    }
+    if (action === 'minimize') {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.minimize();
+      }
+      return true;
+    }
+    if (action === 'quit') {
+      isQuitting = true;
+      if (notifyTimer) clearInterval(notifyTimer);
+      stopSidecar();
+      app.quit();
+      return true;
+    }
+    return false;
+  });
 }
 
 function buildLoadingHtml(errorMessage = '') {
@@ -491,9 +547,20 @@ async function createWindow(initialPath = '/review') {
   });
 
   mainWindow.on('close', (event) => {
-    if (!isQuitting && tray) {
+    if (isQuitting) return;
+    if (closePreference === 'quit') {
+      isQuitting = true;
+      if (notifyTimer) clearInterval(notifyTimer);
+      stopSidecar();
+      return;
+    }
+    if (tray) {
       event.preventDefault();
-      mainWindow.hide();
+      if (closePreference === 'tray') {
+        mainWindow.hide();
+      } else {
+        mainWindow.webContents.send('desktop:request-close-confirm');
+      }
     }
   });
 
@@ -537,6 +604,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    loadClosePreference();
     registerIpcHandlers();
     createTray();
     await createWindow('/review');

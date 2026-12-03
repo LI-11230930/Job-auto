@@ -459,4 +459,20 @@ export const api = {
 
   seedDemoWorkspace: () =>
     requestJson<{ status: string; packages_created: number }>('/api/system/seed-demo', { method: 'POST' }),
+
+  launchBrowser: () =>
+    requestJson<{ status: string; message?: string; error?: string }>('/api/system/launch-browser', {
+      method: 'POST',
+    }),
+
+  pushRelay: (limit = 20) =>
+    requestJson<{ status: string; pushed_count?: number; mode?: string; error?: string }>(
+      `/api/relay/push?limit=${limit}&decision_filter=pending`,
+      { method: 'POST' },
+    ),
+
+  pullRelay: () =>
+    requestJson<{ status: string; applied_count?: number; error?: string }>('/api/relay/pull', {
+      method: 'POST',
+    }),
 }

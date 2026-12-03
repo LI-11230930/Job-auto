@@ -4,17 +4,29 @@ import { api, type AppSettingsPayload } from '../lib/api'
 import { cn } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
-import type { StudioTheme } from '../App'
+import { PALETTE_OPTIONS, type StudioPalette, type StudioTheme } from '../lib/palettes'
 
 interface SettingsViewProps {
   onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
   theme: StudioTheme
   onThemeChange: (next: StudioTheme) => void
+  palette?: StudioPalette
+  onPaletteChange?: (next: StudioPalette) => void
+  onOpenOnboarding?: () => void
+  onResetClosePref?: () => void
 }
 
 type SettingsSection = 'llm' | 'profile' | 'filter' | 'company' | 'notify' | 'appearance'
 
-export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProps) {
+export function SettingsView({
+  onToast,
+  theme,
+  onThemeChange,
+  palette = 'cobalt',
+  onPaletteChange,
+  onOpenOnboarding,
+  onResetClosePref,
+}: SettingsViewProps) {
   const [data, setData] = useState<AppSettingsPayload | null>(null)
   const [section, setSection] = useState<SettingsSection>('llm')
   const [saving, setSaving] = useState(false)
@@ -581,53 +593,112 @@ export function SettingsView({ onToast, theme, onThemeChange }: SettingsViewProp
 
         {/* 6. 外观主题 */}
         {section === 'appearance' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">空间外观与低饱和双主题</h2>
-              <p className="text-[12px] text-[var(--text-secondary)]">点击下方任意画布卡片即时切换，轨道线条与底色已针对双模式自动适配对比度</p>
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">空间毛玻璃明暗极性与配色矩阵</h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                支持深浅双极性 × 4 套高对比克制色板实时折射切换，立即持久化至本地偏好
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => onThemeChange('dark')}
+                onClick={() => onThemeChange('light')}
                 className={cn(
-                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#0B0E14] text-[#ECEEF2]',
-                  theme === 'dark' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-white/15',
+                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#EEF4FB] text-[#0F172A]',
+                  theme === 'light' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-slate-300',
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[14px] font-semibold">深色矿石模式</span>
-                  {theme === 'dark' && <CheckCircle2 className="h-4 w-4 text-[#687BB8]" />}
+                  <span className="text-[14px] font-semibold">浅色制图空间</span>
+                  {theme === 'light' && <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" />}
                 </div>
-                <p className="mt-1 text-[11.5px] text-[#9AA3B2]">#0B0E14 沉稳矿石炭黑 + 灰调板岩蓝与鼠尾草绿</p>
-                <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-[#13161E] p-2.5">
-                  <span className="h-2.5 w-10 rounded-full bg-[#687BB8]" />
-                  <span className="h-2.5 w-6 rounded-full bg-[#4B9B7E]" />
-                  <span className="h-2.5 w-4 rounded-full bg-[#C49552]" />
+                <p className="mt-1 text-[11.5px] text-[#475569]">透亮 3 阶磨砂玻璃 + 顶部 1px 镜面内高光</p>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white/85 p-2.5">
+                  <span className="h-2.5 w-10 rounded-full bg-[#1E5FE8]" />
+                  <span className="h-2.5 w-6 rounded-full bg-[#161B24]" />
+                  <span className="h-2.5 w-4 rounded-full bg-[#FF8A00]" />
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => onThemeChange('light')}
+                onClick={() => onThemeChange('dark')}
                 className={cn(
-                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#E6EAF1] text-[#18202C]',
-                  theme === 'light' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-slate-300',
+                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#0B101B] text-[#F1F5F9]',
+                  theme === 'dark' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-white/15',
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[14px] font-semibold">浅色制图模式</span>
-                  {theme === 'light' && <CheckCircle2 className="h-4 w-4 text-[#44588E]" />}
+                  <span className="text-[14px] font-semibold">深色矿石空间</span>
+                  {theme === 'dark' && <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" />}
                 </div>
-                <p className="mt-1 text-[11.5px] text-[#505A6B]">#E6EAF1 灰白制图底色 + 深靛轨道线，高对比清晰可辨</p>
-                <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white p-2.5">
-                  <span className="h-2.5 w-10 rounded-full bg-[#44588E]" />
-                  <span className="h-2.5 w-6 rounded-full bg-[#2F7A5F]" />
-                  <span className="h-2.5 w-4 rounded-full bg-[#A47330]" />
+                <p className="mt-1 text-[11.5px] text-[#94A3B8]">沉稳深邃石墨玻璃 + 柔和光场折射景深</p>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-[#141B2B] p-2.5">
+                  <span className="h-2.5 w-10 rounded-full bg-[#4F8BFF]" />
+                  <span className="h-2.5 w-6 rounded-full bg-[#10B981]" />
+                  <span className="h-2.5 w-4 rounded-full bg-[#FF9F2E]" />
                 </div>
               </button>
             </div>
+
+            {onPaletteChange && (
+              <div className="space-y-2.5">
+                <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">空间色系搭配方案</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {PALETTE_OPTIONS.map((opt) => {
+                    const active = palette === opt.id
+                    const dots = theme === 'dark' ? opt.swatchesDark : opt.swatchesLight
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onPaletteChange(opt.id)}
+                        className={cn(
+                          'flex items-center justify-between rounded-2xl border px-4 py-3 text-left cursor-pointer transition-colors',
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/30'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface-1)] hover:border-[var(--border-strong)]',
+                        )}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{opt.name}</span>
+                            {active && <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />}
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">{opt.subtitle}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+                          {dots.map((hex, idx) => (
+                            <span
+                              key={idx}
+                              className="h-3 w-3 rounded-full ring-1 ring-black/10"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(onOpenOnboarding || onResetClosePref) && (
+              <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-3">
+                {onOpenOnboarding && (
+                  <Button variant="ghost" size="sm" onClick={onOpenOnboarding}>
+                    重新体验初始化欢迎引导
+                  </Button>
+                )}
+                {onResetClosePref && (
+                  <Button variant="ghost" size="sm" onClick={onResetClosePref}>
+                    重置关闭窗口时托盘/退出询问
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
