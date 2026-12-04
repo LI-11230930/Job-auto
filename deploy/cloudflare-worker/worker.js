@@ -96,66 +96,538 @@ function resolveTtlSeconds(ttlDays) {
 
 function renderMobileHtml() {
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-palette="cobalt">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>Job-auto · 零知识手机加密审阅端</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#DFEAFA" id="metaThemeColor" />
+  <title>下一站 · NextStop — 零知识加密审阅端</title>
   <style>
-    :root { --bg:#f9f8fe; --card:#fff; --accent:#7c3aed; --ink:#1e1b4b; --muted:#6b7280; --line:#e9d5ff; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",sans-serif; background:var(--bg); color:var(--ink); padding:14px; }
-    .wrap { max-width:680px; margin:0 auto; }
-    .hdr { background:linear-gradient(135deg,#2e1065,#4c1d95); color:#fff; border-radius:14px; padding:16px; margin-bottom:12px; }
-    .hdr h1 { margin:0 0 4px; font-size:17px; }
-    .hdr p { margin:0; font-size:12px; opacity:.88; line-height:1.5; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
-    .lbl { display:block; font-size:12px; font-weight:700; margin-bottom:4px; color:#374151; }
-    .inp { width:100%; padding:9px 10px; border:1px solid #d8b4fe; border-radius:8px; font-size:13px; margin-bottom:10px; font-family:inherit; }
-    .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    @media (max-width:520px) { .row2 { grid-template-columns:1fr; } }
-    .btn { border:1px solid var(--line); background:#fff; color:var(--ink); padding:8px 12px; border-radius:9px; font-size:13px; font-weight:700; cursor:pointer; }
-    .btn-primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-    .btn-ok { background:#0f766e; color:#fff; border-color:#0f766e; }
-    .btn-warn { background:#d97706; color:#fff; border-color:#d97706; }
-    .btn-bad { background:#dc2626; color:#fff; border-color:#dc2626; }
-    .pill { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:#ede9fe; color:#5b21b6; margin-right:6px; }
-    .job-title { font-size:15.5px; font-weight:800; margin:6px 0 4px; }
-    .meta { font-size:12px; color:var(--muted); margin-bottom:8px; }
-    .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-    .st { font-size:12.5px; padding:8px 10px; border-radius:8px; background:#f3f0ff; color:#4c1d95; margin-bottom:10px; display:none; }
-    .st.show { display:block; }
+    :root {
+      --bg-sky-inner: #DFEAFA;
+      --bg-sky-mid: #CAD9EC;
+      --bg-sky-outer: #BDCDE2;
+      --petal-a: rgba(47, 136, 255, 0.28);
+      --petal-b: rgba(18, 85, 220, 0.18);
+      --petal-c: rgba(155, 210, 255, 0.36);
+      --accent: #1E5FE8;
+      --accent-soft: rgba(30, 95, 232, 0.12);
+      --accent-border: rgba(30, 95, 232, 0.28);
+      --vermilion: #FF5E1A;
+      --obsidian: #121317;
+      --ink: #111827;
+      --ink-secondary: #374151;
+      --muted: #64748B;
+      --glass: rgba(255, 255, 255, 0.72);
+      --glass-strong: rgba(255, 255, 255, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-line: rgba(15, 23, 42, 0.08);
+      --input-bg: rgba(255, 255, 255, 0.78);
+      --shadow-card: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-dock: 0 18px 42px -10px rgba(15, 23, 42, 0.22);
+      --ok-bg: rgba(16, 185, 129, 0.12);
+      --ok-fg: #047857;
+      --ok-solid: #059669;
+      --warn-bg: rgba(245, 158, 11, 0.13);
+      --warn-fg: #B45309;
+      --warn-solid: #D97706;
+      --bad-bg: rgba(239, 68, 68, 0.11);
+      --bad-fg: #B91C1C;
+      --bad-solid: #DC2626;
+      --pill-bg: rgba(15, 23, 42, 0.055);
+      --pill-fg: #334155;
+    }
+
+    html[data-palette="emerald"] {
+      --bg-sky-inner: #E1F0EB; --bg-sky-mid: #CBE0D8; --bg-sky-outer: #BCD4CB;
+      --petal-a: rgba(45, 212, 191, 0.26); --petal-b: rgba(15, 118, 110, 0.17); --petal-c: rgba(153, 246, 228, 0.34);
+      --accent: #0D9488; --accent-soft: rgba(13, 148, 136, 0.12); --accent-border: rgba(13, 148, 136, 0.30);
+    }
+    html[data-palette="amber"] {
+      --bg-sky-inner: #F4EDE3; --bg-sky-mid: #E5DAC9; --bg-sky-outer: #D8CAB6;
+      --petal-a: rgba(245, 158, 11, 0.24); --petal-b: rgba(180, 83, 9, 0.15); --petal-c: rgba(253, 230, 138, 0.36);
+      --accent: #B45309; --accent-soft: rgba(180, 83, 9, 0.12); --accent-border: rgba(180, 83, 9, 0.30);
+    }
+    html[data-palette="graphite"] {
+      --bg-sky-inner: #E7EBF2; --bg-sky-mid: #D4DBE6; --bg-sky-outer: #C4CDD9;
+      --petal-a: rgba(100, 116, 139, 0.22); --petal-b: rgba(51, 65, 85, 0.15); --petal-c: rgba(203, 213, 225, 0.36);
+      --accent: #334155; --accent-soft: rgba(51, 65, 85, 0.12); --accent-border: rgba(51, 65, 85, 0.28);
+    }
+
+    html[data-theme="dark"] {
+      --bg-sky-inner: #131D30; --bg-sky-mid: #0B111E; --bg-sky-outer: #070A12;
+      --petal-a: rgba(37, 99, 235, 0.28); --petal-b: rgba(21, 62, 154, 0.24); --petal-c: rgba(96, 165, 250, 0.16);
+      --accent: #4F8BFF; --accent-soft: rgba(79, 139, 255, 0.16); --accent-border: rgba(79, 139, 255, 0.34);
+      --ink: #F8FAFC;
+      --ink-secondary: #CBD5E1;
+      --muted: #94A3B8;
+      --glass: rgba(17, 23, 36, 0.72);
+      --glass-strong: rgba(17, 23, 36, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.10);
+      --glass-line: rgba(255, 255, 255, 0.08);
+      --input-bg: rgba(9, 13, 22, 0.62);
+      --shadow-card: 0 18px 40px -14px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --shadow-dock: 0 20px 48px -10px rgba(0, 0, 0, 0.68);
+      --ok-bg: rgba(16, 185, 129, 0.16); --ok-fg: #34D399; --ok-solid: #10B981;
+      --warn-bg: rgba(245, 158, 11, 0.16); --warn-fg: #FBBF24; --warn-solid: #D97706;
+      --bad-bg: rgba(239, 68, 68, 0.16); --bad-fg: #F87171; --bad-solid: #EF4444;
+      --pill-bg: rgba(255, 255, 255, 0.075); --pill-fg: #CBD5E1;
+    }
+    html[data-theme="dark"][data-palette="emerald"] {
+      --bg-sky-inner: #0E201D; --bg-sky-mid: #081312; --bg-sky-outer: #050B0A;
+      --petal-a: rgba(20, 184, 166, 0.25); --petal-b: rgba(15, 92, 84, 0.24); --petal-c: rgba(94, 234, 212, 0.14);
+      --accent: #2DD4BF; --accent-soft: rgba(45, 212, 191, 0.16); --accent-border: rgba(45, 212, 191, 0.34);
+    }
+    html[data-theme="dark"][data-palette="amber"] {
+      --bg-sky-inner: #211912; --bg-sky-mid: #130E0A; --bg-sky-outer: #0B0806;
+      --petal-a: rgba(217, 119, 6, 0.24); --petal-b: rgba(124, 62, 11, 0.24); --petal-c: rgba(252, 211, 77, 0.14);
+      --accent: #F59E0B; --accent-soft: rgba(245, 158, 11, 0.16); --accent-border: rgba(245, 158, 11, 0.34);
+    }
+    html[data-theme="dark"][data-palette="graphite"] {
+      --bg-sky-inner: #181C24; --bg-sky-mid: #0D1015; --bg-sky-outer: #07080B;
+      --petal-a: rgba(71, 85, 105, 0.28); --petal-b: rgba(38, 48, 63, 0.24); --petal-c: rgba(148, 163, 184, 0.15);
+      --accent: #94A3B8; --accent-soft: rgba(148, 163, 184, 0.16); --accent-border: rgba(148, 163, 184, 0.32);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: radial-gradient(120% 90% at 50% 0%, var(--bg-sky-inner) 0%, var(--bg-sky-mid) 52%, var(--bg-sky-outer) 100%);
+      background-attachment: fixed;
+      transition: background 0.35s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    .ambient-layer {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+    }
+    .petal {
+      position: absolute; border-radius: 999px; filter: blur(72px); opacity: 0.9;
+      transition: background 0.45s ease;
+    }
+    .petal-1 { width: 420px; height: 420px; top: -140px; right: -110px; background: var(--petal-a); }
+    .petal-2 { width: 380px; height: 380px; bottom: -120px; left: -120px; background: var(--petal-b); }
+    .petal-3 { width: 300px; height: 300px; top: 38%; left: 52%; transform: translateX(-50%); background: var(--petal-c); }
+
+    .shell {
+      position: relative; z-index: 1;
+      max-width: 760px; margin: 0 auto;
+      padding: 18px 16px calc(104px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-mark {
+      width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px;
+      box-shadow: 0 8px 20px -6px rgba(18, 19, 23, 0.38);
+      display: block;
+    }
+    .brand-title {
+      font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .brand-tag {
+      font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+    }
+    .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .theme-dock {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 8px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--shadow-card);
+    }
+    .swatch-group { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+    .swatch {
+      width: 16px; height: 16px; border-radius: 999px; border: 2px solid transparent;
+      cursor: pointer; padding: 0; transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .swatch:hover { transform: scale(1.12); }
+    .swatch.active { box-shadow: 0 0 0 2px var(--glass-strong), 0 0 0 3.5px var(--accent); transform: scale(1.08); }
+    .divider-v { width: 1px; height: 16px; background: var(--glass-line); }
+    .mode-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 999px; border: none;
+      background: transparent; color: var(--ink-secondary); cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .mode-btn:hover { background: var(--pill-bg); color: var(--ink); }
+
+    .glass-card {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 18px;
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.25s ease;
+    }
+
+    .auth-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .auth-heading { font-size: 14.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+    .e2ee-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; font-weight: 500; color: var(--ok-fg);
+      background: var(--ok-bg); padding: 4px 10px; border-radius: 999px;
+    }
+
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 580px) { .field-grid { grid-template-columns: 1fr; } }
+    .field label {
+      display: block; font-size: 12px; font-weight: 600; color: var(--ink-secondary);
+      margin-bottom: 6px; letter-spacing: 0.01em;
+    }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-wrap input {
+      width: 100%; height: 42px; padding: 0 13px; border-radius: 12px;
+      border: 1px solid var(--glass-line); background: var(--input-bg);
+      color: var(--ink); font-size: 14px; outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .input-wrap input.has-eye { padding-right: 42px; }
+    .input-wrap input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      background: var(--glass-strong);
+    }
+    .eye-btn {
+      position: absolute; right: 6px; width: 32px; height: 32px;
+      border-radius: 8px; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; display: inline-flex;
+      align-items: center; justify-content: center;
+    }
+    .eye-btn:hover { color: var(--ink); background: var(--pill-bg); }
+
+    .auth-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-top: 14px; flex-wrap: wrap;
+    }
+    .privacy-note {
+      font-size: 11.5px; color: var(--muted); line-height: 1.5; flex: 1; min-width: 200px;
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 42px; padding: 0 18px; border-radius: 12px; border: none;
+      background: var(--obsidian); color: #FFFFFF;
+      font-size: 13.5px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 10px 24px -8px rgba(18, 19, 23, 0.45);
+      transition: transform 0.15s ease, opacity 0.15s ease, background 0.2s ease;
+      white-space: nowrap;
+    }
+    html[data-theme="dark"] .btn-primary {
+      background: var(--accent); color: #FFFFFF;
+      box-shadow: 0 10px 24px -8px rgba(30, 95, 232, 0.45);
+    }
+    html[data-theme="dark"][data-palette="emerald"] .btn-primary,
+    html[data-theme="dark"][data-palette="amber"] .btn-primary,
+    html[data-theme="dark"][data-palette="emerald"] .fpill.active,
+    html[data-theme="dark"][data-palette="amber"] .fpill.active {
+      color: #090D16;
+    }
+    .btn-primary:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    .status-banner {
+      display: none; align-items: center; gap: 9px;
+      padding: 11px 14px; border-radius: 14px; font-size: 13px; line-height: 1.45;
+      margin-bottom: 14px; border: 1px solid var(--accent-border);
+      background: var(--glass-strong); color: var(--ink);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--shadow-card);
+    }
+    .status-banner.show { display: flex; }
+    .status-banner.ok { border-color: rgba(16, 185, 129, 0.35); color: var(--ok-fg); }
+    .status-banner.err { border-color: rgba(239, 68, 68, 0.35); color: var(--bad-fg); }
+
+    .toolbar {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .toolbar.show { display: flex; }
+    .filter-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .fpill {
+      border: 1px solid var(--glass-border); background: var(--glass);
+      color: var(--ink-secondary); font-size: 12px; font-weight: 550;
+      padding: 6px 12px; border-radius: 999px; cursor: pointer;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      transition: all 0.16s ease;
+    }
+    .fpill.active { background: var(--obsidian); color: #FFFFFF; border-color: transparent; }
+    html[data-theme="dark"] .fpill.active { background: var(--accent); color: #FFFFFF; }
+    .batch-meta { font-size: 12px; color: var(--muted); }
+
+    .job-card { position: relative; padding: 16px 18px; }
+    .job-card.state-approved { border-color: rgba(16, 185, 129, 0.42); }
+    .job-card.state-later { border-color: rgba(245, 158, 11, 0.42); }
+    .job-card.state-rejected { opacity: 0.72; }
+
+    .job-head { display: flex; align-items: flex-start; gap: 12px; }
+    .co-avatar {
+      width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700; letter-spacing: 0.02em;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    .job-head-main { flex: 1; min-width: 0; }
+    .job-co { font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .job-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0 0; line-height: 1.35; color: var(--ink); }
+    .score-chip {
+      flex-shrink: 0; padding: 5px 10px; border-radius: 11px;
+      font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+    }
+    .score-chip.high { background: var(--ok-bg); color: var(--ok-fg); border-color: rgba(16, 185, 129, 0.3); }
+    .score-chip.mid { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .score-chip.low { background: var(--warn-bg); color: var(--warn-fg); border-color: rgba(245, 158, 11, 0.3); }
+
+    .meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--pill-bg); color: var(--pill-fg); font-size: 11.5px; font-weight: 500;
+    }
+    .chip.dec-approved { background: var(--ok-bg); color: var(--ok-fg); font-weight: 650; }
+    .chip.dec-later { background: var(--warn-bg); color: var(--warn-fg); font-weight: 650; }
+    .chip.dec-rejected { background: var(--bad-bg); color: var(--bad-fg); font-weight: 650; }
+    .job-link {
+      display: inline-flex; align-items: center; gap: 3px;
+      color: var(--accent); text-decoration: none; font-weight: 600; font-size: 12px; margin-left: auto;
+    }
+    .job-link:hover { text-decoration: underline; }
+
+    .insight-box {
+      margin-top: 11px; padding: 10px 12px; border-radius: 12px;
+      font-size: 12.5px; line-height: 1.55;
+      background: var(--pill-bg); color: var(--ink-secondary);
+    }
+    .insight-box.gap { margin-top: 8px; background: var(--warn-bg); color: var(--warn-fg); }
+    .insight-label { font-weight: 700; margin-right: 4px; }
+
+    .acts {
+      display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px;
+      margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--glass-line);
+    }
+    .act-btn {
+      height: 38px; border-radius: 11px; border: 1px solid var(--glass-line);
+      background: var(--input-bg); color: var(--ink-secondary);
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: all 0.16s ease;
+    }
+    .act-btn:hover { border-color: var(--accent-border); color: var(--ink); }
+    .act-btn.ok.picked { background: var(--ok-solid); color: #FFFFFF; border-color: transparent; box-shadow: 0 6px 16px -4px rgba(5, 150, 105, 0.45); }
+    .act-btn.warn.picked { background: var(--warn-solid); color: #FFFFFF; border-color: transparent; box-shadow: 0 6px 16px -4px rgba(217, 119, 6, 0.45); }
+    .act-btn.bad.picked { background: var(--bad-solid); color: #FFFFFF; border-color: transparent; box-shadow: 0 6px 16px -4px rgba(220, 38, 38, 0.42); }
+
+    .empty-state { text-align: center; padding: 36px 20px; color: var(--muted); }
+    .empty-title { font-size: 14.5px; font-weight: 650; color: var(--ink); margin-bottom: 6px; }
+    .empty-desc { font-size: 12.5px; line-height: 1.6; max-width: 420px; margin: 0 auto; }
+
+    .submit-dock {
+      position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 120%); opacity: 0; pointer-events: none;
+      width: min(728px, calc(100% - 28px)); z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 12px 10px 16px; border-radius: 18px;
+      background: var(--glass-strong); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+      box-shadow: var(--shadow-dock);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+    .submit-dock.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+    .dock-summary { font-size: 13px; font-weight: 650; color: var(--ink); }
+    .dock-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .btn-submit {
+      height: 40px; padding: 0 18px; border-radius: 12px; border: none;
+      background: var(--vermilion); color: #FFFFFF;
+      font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 10px 22px -6px rgba(255, 94, 26, 0.52);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-submit:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="hdr">
-    <h1>🔒 Job-auto 零知识加密审阅端</h1>
-    <p>AES-256-GCM 加解密全部在本机浏览器内存中完成；中转服务器仅保存密文乱码，不触碰口令与简历。</p>
+  <div class="ambient-layer" aria-hidden="true">
+    <div class="petal petal-1"></div>
+    <div class="petal petal-2"></div>
+    <div class="petal petal-3"></div>
   </div>
-  <div class="card">
-    <div class="row2">
-      <div>
-        <label class="lbl" for="pid">设备配对 ID（pairing_id）</label>
-        <input id="pid" class="inp" placeholder="与桌面端设置一致的配对 ID" />
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#121317"/>
+          <path d="M18 46V18H24.6L39.4 37.8V18H46V46H39.4L24.6 26.2V46H18Z" fill="#FFFFFF"/>
+          <circle cx="48.5" cy="15.5" r="5" fill="#FF5E1A"/>
+        </svg>
+        <div>
+          <div class="brand-title">
+            <span>下一站 · NextStop</span>
+            <span class="brand-tag">E2EE Relay</span>
+          </div>
+          <div class="brand-sub">零知识端到端加密审阅端 · 仅本地内存解密</div>
+        </div>
       </div>
-      <div>
-        <label class="lbl" for="sec">端到端加密口令（不上传服务器）</label>
-        <input id="sec" type="password" class="inp" placeholder="与桌面端一致的配对口令..." />
+
+      <div class="theme-dock" role="toolbar" aria-label="外观与主题切换">
+        <div class="swatch-group" id="paletteSwatches">
+          <button type="button" class="swatch active" data-palette="cobalt" title="钴蓝 · 空间极光" style="background:#1E5FE8;"></button>
+          <button type="button" class="swatch" data-palette="emerald" title="松石 · 矿物翡翠" style="background:#0D9488;"></button>
+          <button type="button" class="swatch" data-palette="amber" title="暖珀 · 沙金矿石" style="background:#B45309;"></button>
+          <button type="button" class="swatch" data-palette="graphite" title="石墨 · 纯粹单色" style="background:#334155;"></button>
+        </div>
+        <div class="divider-v"></div>
+        <button type="button" class="mode-btn" id="btnThemeToggle" title="切换浅色 / 深色模式" aria-label="切换浅色或深色模式">
+          <svg id="iconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="iconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
       </div>
+    </header>
+
+    <section class="glass-card" aria-label="配对与解锁">
+      <div class="auth-header">
+        <div class="auth-heading">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>配对验证与密文拉取</span>
+        </div>
+        <span class="e2ee-badge">AES-256-GCM · Zero-Knowledge</span>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <label for="pid">设备配对 ID（账号）</label>
+          <div class="input-wrap">
+            <input id="pid" placeholder="例如：my-phone-01" autocomplete="username" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="sec">端到端配对口令（密码）</label>
+          <div class="input-wrap">
+            <input id="sec" class="has-eye" type="password" placeholder="与桌面端「云端中继」口令一致" autocomplete="current-password" />
+            <button type="button" class="eye-btn" id="btnToggleSec" title="显示或隐藏口令" aria-label="显示或隐藏口令">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-footer">
+        <div class="privacy-note">云端仅暂存加密信封，口令只保留在当前页面内存，刷新即清空。</div>
+        <button type="button" class="btn-primary" id="btnPull">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>拉取并本地解密</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="statusMsg" class="status-banner" role="status" aria-live="polite"></div>
+
+    <div id="toolbar" class="toolbar">
+      <div class="filter-pills" id="filterPills">
+        <button type="button" class="fpill active" data-filter="all">全部</button>
+        <button type="button" class="fpill" data-filter="pending">未处理</button>
+        <button type="button" class="fpill" data-filter="approved">已通过</button>
+        <button type="button" class="fpill" data-filter="later">暂缓</button>
+        <button type="button" class="fpill" data-filter="rejected">不考虑</button>
+      </div>
+      <div class="batch-meta" id="batchMeta"></div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-primary" id="btnPull">⬇️ 拉取并本地解密待审岗位</button>
-      <button class="btn" id="btnFlush" style="display:none;">⬆️ 提交已选审批结果回云端 (<span id="actCnt">0</span>)</button>
-    </div>
+
+    <main id="jobsList"></main>
   </div>
-  <div id="statusMsg" class="st"></div>
-  <div id="jobsList"></div>
-</div>
+
+  <div id="submitDock" class="submit-dock" role="region" aria-label="提交审批决策">
+    <div>
+      <div class="dock-summary">已标记 <span id="actCnt">0</span> 条岗位决策</div>
+      <div class="dock-sub" id="dockBreakdown">通过 0 · 暂缓 0 · 不考虑 0</div>
+    </div>
+    <button type="button" class="btn-submit" id="btnFlush">加密回传至云端</button>
+  </div>
+
 <script>
 (() => {
   const el = (id) => document.getElementById(id);
-  const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  const THEME_KEY = 'nextstop_relay_theme';
+  const PALETTE_KEY = 'nextstop_relay_palette';
+  const PID_KEY = 'nextstop_relay_last_pid';
+  const SKY_COLORS = {
+    light: { cobalt: '#DFEAFA', emerald: '#E1F0EB', amber: '#F4EDE3', graphite: '#E7EBF2' },
+    dark: { cobalt: '#131D30', emerald: '#0E201D', amber: '#211912', graphite: '#181C24' },
+  };
+  function applyAppearance(theme, palette) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    const p = ['cobalt', 'emerald', 'amber', 'graphite'].includes(palette) ? palette : 'cobalt';
+    document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.setAttribute('data-palette', p);
+    const meta = el('metaThemeColor');
+    if (meta) meta.setAttribute('content', SKY_COLORS[t][p]);
+    el('iconSun').style.display = t === 'dark' ? 'block' : 'none';
+    el('iconMoon').style.display = t === 'dark' ? 'none' : 'block';
+    document.querySelectorAll('#paletteSwatches .swatch').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-palette') === p);
+    });
+    try { localStorage.setItem(THEME_KEY, t); localStorage.setItem(PALETTE_KEY, p); } catch (_) {}
+  }
+  const initTheme = (() => {
+    try { return localStorage.getItem(THEME_KEY) || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (_) { return 'light'; }
+  })();
+  const initPalette = (() => {
+    try { return localStorage.getItem(PALETTE_KEY) || 'cobalt'; } catch (_) { return 'cobalt'; }
+  })();
+  applyAppearance(initTheme, initPalette);
+
+  el('btnThemeToggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const pal = document.documentElement.getAttribute('data-palette');
+    applyAppearance(cur === 'dark' ? 'light' : 'dark', pal);
+  });
+  document.querySelectorAll('#paletteSwatches .swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyAppearance(document.documentElement.getAttribute('data-theme'), btn.getAttribute('data-palette'));
+    });
+  });
+
+  el('btnToggleSec').addEventListener('click', () => {
+    const inp = el('sec');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  });
+  const qsPid = new URLSearchParams(window.location.search).get('pairing_id');
+  if (qsPid) {
+    el('pid').value = qsPid;
+  } else {
+    try { const savedPid = localStorage.getItem(PID_KEY); if (savedPid) el('pid').value = savedPid; } catch (_) {}
+  }
+
   const b64uToBytes = (str) => {
     const pad = '='.repeat((4 - (str.length % 4)) % 4);
     const bin = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/'));
@@ -169,7 +641,8 @@ function renderMobileHtml() {
     return btoa(bin).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
   };
   async function deriveAesKey(secret) {
-    const raw = new TextEncoder().encode((secret || '').trim());
+    if (!window.crypto || !crypto.subtle) throw new Error('当前浏览器不支持 WebCrypto（请使用 HTTPS 访问）');
+    const raw = enc.encode((secret || '').trim());
     if (!raw.length) throw new Error('请先输入端到端加密口令');
     const digest = await crypto.subtle.digest('SHA-256', raw);
     return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
@@ -181,23 +654,23 @@ function renderMobileHtml() {
     const ct = b64uToBytes(String(envelope.ciphertext || ''));
     const pid = String(envelope.pairing_id || '');
     const params = { name: 'AES-GCM', iv, tagLength: 128 };
-    if (pid) params.additionalData = new TextEncoder().encode(pid);
+    if (pid) params.additionalData = enc.encode(pid);
     const plain = await crypto.subtle.decrypt(params, key, ct);
-    return JSON.parse(new TextDecoder().decode(plain));
+    return JSON.parse(dec.decode(plain));
   }
   async function deriveAuthToken(secret, pairingId) {
     const cleanSecret = (secret || '').trim();
     const cleanPid = (pairingId || '').trim();
     if (!cleanSecret || !cleanPid) return '';
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('job-auto-relay-auth:v1:' + cleanPid + ':' + cleanSecret));
+    const buf = await crypto.subtle.digest('SHA-256', enc.encode('job-auto-relay-auth:v1:' + cleanPid + ':' + cleanSecret));
     return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   }
   async function sealEnvelope(data, secret, pairingId) {
     const key = await deriveAesKey(secret);
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plain = new TextEncoder().encode(JSON.stringify(data));
+    const plain = enc.encode(JSON.stringify(data));
     const params = { name: 'AES-GCM', iv, tagLength: 128 };
-    if (pairingId) params.additionalData = new TextEncoder().encode(pairingId);
+    if (pairingId) params.additionalData = enc.encode(pairingId);
     const ctBuf = await crypto.subtle.encrypt(params, key, plain);
     return {
       v: 1, alg: 'AES-256-GCM', pairing_id: pairingId,
@@ -205,96 +678,272 @@ function renderMobileHtml() {
       nonce: bytesToB64u(iv), ciphertext: bytesToB64u(new Uint8Array(ctBuf)),
     };
   }
-  const qsPid = new URLSearchParams(window.location.search).get('pairing_id');
-  if (qsPid) el('pid').value = qsPid;
+
+  const GEO_PREFIXES = ['北京', '上海', '广州', '深圳', '杭州', '成都', '南京', '武汉', '西安', '苏州', '重庆', '天津', '厦门', '青岛', '中国'];
+  const AVATAR_TONES = [
+    ['rgba(30,95,232,0.14)', '#1E5FE8'],
+    ['rgba(13,148,136,0.14)', '#0D9488'],
+    ['rgba(180,83,9,0.14)', '#B45309'],
+    ['rgba(124,58,237,0.14)', '#7C3AED'],
+    ['rgba(219,39,119,0.14)', '#BE185D'],
+    ['rgba(51,65,85,0.14)', '#334155'],
+  ];
+  function companyMonogram(name) {
+    let clean = String(name || '岗').trim().replace(/[（(].*?[）)]/g, '');
+    for (const geo of GEO_PREFIXES) {
+      if (clean.startsWith(geo) && clean.length > geo.length + 1) {
+        clean = clean.slice(geo.length).replace(/^[市省自治区]+/, '');
+        break;
+      }
+    }
+    clean = clean.replace(/(股份)?有限公司|科技|网络|信息|技术|集团/g, '').trim() || String(name || '岗').trim();
+    return clean.slice(0, 2).toUpperCase();
+  }
+  function avatarTone(name) {
+    let h = 0;
+    const s = String(name || '');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return AVATAR_TONES[h % AVATAR_TONES.length];
+  }
+
   const pendingActions = new Map();
   let itemsCache = [];
-  const DEC_LABEL = { approved: '通过入队列', later: '暂缓', rejected: '不考虑' };
-  const showStatus = (msg) => { const b = el('statusMsg'); b.textContent = msg; b.classList.add('show'); };
-  const updateActionBtn = () => { el('actCnt').textContent = String(pendingActions.size); el('btnFlush').style.display = pendingActions.size > 0 ? 'inline-block' : 'none'; };
+  let activeFilter = 'all';
+  let lastGeneratedAt = '';
+  const DEC_LABEL = { approved: '已选：通过入队列', later: '已选：暂缓', rejected: '已选：不考虑' };
+
+  function showStatus(msg, tone) {
+    const b = el('statusMsg');
+    b.textContent = msg;
+    b.className = 'status-banner show' + (tone ? ' ' + tone : '');
+  }
+
+  function updateDock() {
+    let okN = 0, laterN = 0, badN = 0;
+    pendingActions.forEach((v) => {
+      if (v.decision === 'approved') okN += 1;
+      else if (v.decision === 'later') laterN += 1;
+      else if (v.decision === 'rejected') badN += 1;
+    });
+    el('actCnt').textContent = String(pendingActions.size);
+    el('dockBreakdown').textContent = '通过 ' + okN + ' · 暂缓 ' + laterN + ' · 不考虑 ' + badN;
+    el('submitDock').classList.toggle('show', pendingActions.size > 0);
+  }
+
+  document.querySelectorAll('#filterPills .fpill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.getAttribute('data-filter') || 'all';
+      document.querySelectorAll('#filterPills .fpill').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderJobs();
+    });
+  });
+
   function renderJobs() {
     const box = el('jobsList');
     box.replaceChildren();
-    if (!itemsCache.length) {
-      const d = document.createElement('div'); d.className = 'card'; d.style.color = '#6b7280';
-      d.textContent = '当前配对 ID 暂无云端密文批次，请先在桌面 App 点击「立即加密推送到云端」。';
-      box.appendChild(d); return;
+    el('toolbar').classList.toggle('show', itemsCache.length > 0);
+    if (itemsCache.length > 0) {
+      el('batchMeta').textContent = '共 ' + itemsCache.length + ' 条 · 生成于 ' + (lastGeneratedAt || '-');
     }
-    itemsCache.forEach((p) => {
+
+    if (!itemsCache.length) {
+      const card = document.createElement('div');
+      card.className = 'glass-card empty-state';
+      const t = document.createElement('div');
+      t.className = 'empty-title';
+      t.textContent = '暂无待审岗位批次';
+      const d = document.createElement('div');
+      d.className = 'empty-desc';
+      d.textContent = '请先在桌面端「下一站 · 设置 → 云端中继」点击「立即加密推送到云端」，再回来拉取解密。';
+      card.appendChild(t);
+      card.appendChild(d);
+      box.appendChild(card);
+      return;
+    }
+
+    const filtered = itemsCache.filter((p) => {
+      const pid = p.package_id || p.id;
+      const picked = pendingActions.get(pid)?.decision || '';
+      if (activeFilter === 'all') return true;
+      if (activeFilter === 'pending') return !picked;
+      return picked === activeFilter;
+    });
+
+    if (!filtered.length) {
+      const card = document.createElement('div');
+      card.className = 'glass-card empty-state';
+      const t = document.createElement('div');
+      t.className = 'empty-title';
+      t.textContent = '当前筛选分类下没有岗位';
+      const d = document.createElement('div');
+      d.className = 'empty-desc';
+      d.textContent = '点击上方「全部」查看本批次的全部待审岗位。';
+      card.appendChild(t);
+      card.appendChild(d);
+      box.appendChild(card);
+      return;
+    }
+
+    filtered.forEach((p) => {
       const pid = p.package_id || p.id;
       const picked = pendingActions.get(pid)?.decision || '';
       const rawUrl = String(p.url || '').trim();
       const safeUrl = /^https?:\\/\\//i.test(rawUrl) ? rawUrl : '';
-      const card = document.createElement('div'); card.className = 'card';
 
-      const pills = document.createElement('div');
-      const addPill = (text, bg, color) => {
-        const sp = document.createElement('span'); sp.className = 'pill'; sp.textContent = text;
-        if (bg) sp.style.background = bg;
-        if (color) sp.style.color = color;
-        pills.appendChild(sp);
+      const card = document.createElement('article');
+      card.className = 'glass-card job-card' + (picked ? ' state-' + picked : '');
+
+      const head = document.createElement('div');
+      head.className = 'job-head';
+
+      const [avBg, avFg] = avatarTone(p.company);
+      const av = document.createElement('div');
+      av.className = 'co-avatar';
+      av.style.background = avBg;
+      av.style.color = avFg;
+      av.textContent = companyMonogram(p.company);
+      head.appendChild(av);
+
+      const main = document.createElement('div');
+      main.className = 'job-head-main';
+      const co = document.createElement('div');
+      co.className = 'job-co';
+      co.textContent = String(p.company || '未知公司');
+      const title = document.createElement('div');
+      title.className = 'job-title';
+      title.textContent = String(p.title || '未命名岗位');
+      main.appendChild(co);
+      main.appendChild(title);
+      head.appendChild(main);
+
+      const numScore = Number(p.score);
+      const scoreChip = document.createElement('div');
+      scoreChip.className = 'score-chip ' + (Number.isFinite(numScore) ? (numScore >= 85 ? 'high' : numScore >= 70 ? 'mid' : 'low') : 'mid');
+      scoreChip.textContent = (p.score ?? '--') + ' 分';
+      head.appendChild(scoreChip);
+      card.appendChild(head);
+
+      const meta = document.createElement('div');
+      meta.className = 'meta-row';
+      const addChip = (text, extraCls) => {
+        const sp = document.createElement('span');
+        sp.className = 'chip' + (extraCls ? ' ' + extraCls : '');
+        sp.textContent = text;
+        meta.appendChild(sp);
       };
-      addPill(String(p.score ?? '--') + ' 分');
-      addPill(String(p.job_type || '校招'));
-      if (p.deadline) addPill('截止 ' + String(p.deadline));
-      if (picked) addPill('已选: ' + String(DEC_LABEL[picked] || picked), '#dcfce7', '#166534');
-      card.appendChild(pills);
-
-      const titleDiv = document.createElement('div'); titleDiv.className = 'job-title';
-      titleDiv.textContent = String(p.company || '') + ' · ' + String(p.title || '');
-      card.appendChild(titleDiv);
-
-      const metaDiv = document.createElement('div'); metaDiv.className = 'meta';
-      metaDiv.appendChild(document.createTextNode(((p.cities || []).join('/') || '城市未标注') + ' · 来源 ' + String(p.source || '-')));
+      addChip(String(p.job_type || '校招'));
+      addChip((p.cities || []).join(' / ') || '城市未标注');
+      if (p.deadline) addChip('截止 ' + String(p.deadline));
+      if (p.source) addChip(String(p.source));
+      if (picked) addChip(DEC_LABEL[picked] || picked, 'dec-' + picked);
       if (safeUrl) {
-        metaDiv.appendChild(document.createTextNode(' · '));
-        const a = document.createElement('a'); a.href = safeUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '原岗位';
-        metaDiv.appendChild(a);
+        const a = document.createElement('a');
+        a.className = 'job-link';
+        a.href = safeUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = '原岗位 ↗';
+        meta.appendChild(a);
       }
-      card.appendChild(metaDiv);
+      card.appendChild(meta);
 
       if ((p.reasons || []).length) {
-        const rDiv = document.createElement('div'); rDiv.style.cssText = 'font-size:12.5px;line-height:1.5;margin-bottom:6px;';
-        rDiv.textContent = '匹配亮点：' + p.reasons.join('；');
-        card.appendChild(rDiv);
+        const rBox = document.createElement('div');
+        rBox.className = 'insight-box';
+        const rLab = document.createElement('span');
+        rLab.className = 'insight-label';
+        rLab.textContent = '匹配亮点：';
+        rBox.appendChild(rLab);
+        rBox.appendChild(document.createTextNode(p.reasons.join('；')));
+        card.appendChild(rBox);
       }
       if ((p.gaps || []).length) {
-        const gDiv = document.createElement('div'); gDiv.style.cssText = 'font-size:12px;color:#b45309;margin-bottom:6px;';
-        gDiv.textContent = '短板提示：' + p.gaps.join('；');
-        card.appendChild(gDiv);
+        const gBox = document.createElement('div');
+        gBox.className = 'insight-box gap';
+        const gLab = document.createElement('span');
+        gLab.className = 'insight-label';
+        gLab.textContent = '短板提示：';
+        gBox.appendChild(gLab);
+        gBox.appendChild(document.createTextNode(p.gaps.join('；')));
+        card.appendChild(gBox);
       }
 
-      const acts = document.createElement('div'); acts.className = 'acts';
-      [['approved', '通过入队列', 'btn-ok'], ['later', '暂缓', 'btn-warn'], ['rejected', '不考虑', 'btn-bad']].forEach(([act, label, cls]) => {
-        const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label;
-        b.onclick = () => { pendingActions.set(pid, { package_id: pid, decision: act, reason: 'mobile_relay_' + act }); updateActionBtn(); renderJobs(); };
+      const acts = document.createElement('div');
+      acts.className = 'acts';
+      [
+        ['approved', '✓ 通过入队列', 'ok'],
+        ['later', '◷ 暂缓', 'warn'],
+        ['rejected', '✕ 不考虑', 'bad'],
+      ].forEach(([act, label, cls]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'act-btn ' + cls + (picked === act ? ' picked' : '');
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          if (picked === act) {
+            pendingActions.delete(pid);
+          } else {
+            pendingActions.set(pid, { package_id: pid, decision: act, reason: 'mobile_relay_' + act });
+          }
+          updateDock();
+          renderJobs();
+        });
         acts.appendChild(b);
       });
-      card.appendChild(acts); box.appendChild(card);
+      card.appendChild(acts);
+      box.appendChild(card);
     });
   }
-  el('btnPull').addEventListener('click', async () => {
+
+  async function pullAndDecrypt() {
+    const btn = el('btnPull');
     try {
       const pairingId = (el('pid').value || '').trim();
       const secret = el('sec').value || '';
       if (!pairingId) throw new Error('请输入设备配对 ID');
-      showStatus('正在拉取并尝试本地解密...');
+      try { localStorage.setItem(PID_KEY, pairingId); } catch (_) {}
+      btn.disabled = true;
+      showStatus('正在拉取云端密文并在本机浏览器解密...', '');
       const resp = await fetch(window.location.origin + '/pull-batch?pairing_id=' + encodeURIComponent(pairingId));
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
-      if (!data.envelope) { itemsCache = []; renderJobs(); showStatus('云端当前没有该配对 ID 的待审密文批次。'); return; }
+      if (!data.envelope) {
+        itemsCache = [];
+        lastGeneratedAt = '';
+        renderJobs();
+        showStatus('云端当前没有该配对 ID 的待审密文批次。', '');
+        return;
+      }
       const opened = await openEnvelope(data.envelope, secret);
-      itemsCache = opened.items || []; renderJobs();
-      showStatus('✅ 本地解密成功：共 ' + itemsCache.length + ' 条待审岗位（生成于 ' + (opened.generated_at || '-') + '）。');
+      itemsCache = opened.items || [];
+      lastGeneratedAt = opened.generated_at || '-';
+      renderJobs();
+      showStatus('本地解密成功：共 ' + itemsCache.length + ' 条待审岗位（生成于 ' + lastGeneratedAt + '）。', 'ok');
     } catch (err) {
-      showStatus('❌ 拉取或解密失败：' + (err.message || err));
+      showStatus('拉取或解密失败：' + (err.message || err), 'err');
+    } finally {
+      btn.disabled = false;
     }
+  }
+
+  el('btnPull').addEventListener('click', pullAndDecrypt);
+  ['pid', 'sec'].forEach((id) => {
+    el(id).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); pullAndDecrypt(); }
+    });
   });
+
   el('btnFlush').addEventListener('click', async () => {
+    const btn = el('btnFlush');
     try {
       const pairingId = (el('pid').value || '').trim();
       const secret = el('sec').value || '';
       const actions = Array.from(pendingActions.values());
+      if (!actions.length) return;
+      btn.disabled = true;
+      showStatus('正在加密并回传 ' + actions.length + ' 条审批决策...', '');
       const envelope = await sealEnvelope({ actions, submitted_at: new Date().toISOString() }, secret, pairingId);
       const authToken = await deriveAuthToken(secret, pairingId);
       const headers = { 'Content-Type': 'application/json' };
@@ -304,10 +953,14 @@ function renderMobileHtml() {
         body: JSON.stringify({ envelope }),
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      showStatus('✅ 已加密回传 ' + actions.length + ' 条审批决定，回桌面 App 点「拉取手机端审批结果」即可同步入列！');
-      pendingActions.clear(); updateActionBtn(); renderJobs();
+      showStatus('已加密回传 ' + actions.length + ' 条审批决定，回桌面端「下一站」点击「拉取手机端审批结果」即可同步入列。', 'ok');
+      pendingActions.clear();
+      updateDock();
+      renderJobs();
     } catch (err) {
-      showStatus('❌ 提交失败：' + (err.message || err));
+      showStatus('提交失败：' + (err.message || err), 'err');
+    } finally {
+      btn.disabled = false;
     }
   });
 })();
