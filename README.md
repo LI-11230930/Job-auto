@@ -1,6 +1,6 @@
 <div align="center">
   <img src="desktop/assets/icon.png" alt="Job-auto App Icon" width="128" height="128" />
-  <h1>Job-auto · 本地优先的智能求职桌面助手 App</h1>
+  <h1>Nexstep · 本地优先的智能求职桌面助手 App</h1>
   <p>
     <strong>100% 本地隐私优先 · 零幻觉事实核验 · 一岗一页定制简历 · 端到端加密云中转手机审阅</strong>
   </p>
@@ -18,7 +18,7 @@
 
 ---
 
-**Job-auto** 是一款面向校招、秋招与实习求职场景的 **独立桌面应用（Windows Desktop App）**。它将「**岗位采集 -> 智能匹配评分 -> 单页定制简历 PDF 生成 -> 人工逐条审阅把关 -> 投递进度看板 & 截止日程日历 -> 浏览器辅助预填**」整合在一个高响应、低打扰的桌面工作台中，并坚持 **Local-First（本地优先）**：你的主简历档案、API 密钥、SQLite 岗位库和定制 PDF 全部留在自己电脑，软件不接入任何第三方统计埋点。
+**Nexstep** 是一款面向校招、秋招与实习求职场景的 **独立桌面应用（Windows Desktop App）**。它将「**岗位采集 -> 智能匹配评分 -> 单页定制简历 PDF 生成 -> 人工逐条审阅把关 -> 投递进度看板 & 截止日程日历 -> 浏览器辅助预填**」整合在一个高响应、低打扰的桌面工作台中，并坚持 **Local-First（本地优先）**：你的主简历档案、API 密钥、SQLite 岗位库和定制 PDF 全部留在自己电脑，软件不接入任何第三方统计埋点。
 
 ## 目录
 
@@ -46,7 +46,7 @@
    - 支持 **Google Gemini**、**DeepSeek / OpenAI 兼容接口** 与 **本地 Ollama** 自由切换。
    - 内置事实锚点核验约束：针对不同岗位自动重排亮点、生成专属一页式 PDF，但不虚构未获得的证书、成绩或实习经历。
    - **零 Key 访客示例体验**：首次打开暂无 API Key 时，可一键载入内置脱敏示例数据（`seed-demo`），完整体验审阅、看板日历与加密中转全流程。
-3. **浏览器伴侣扩展（`v1.3.0`）· 辅助采集 + 网申预填（不代提交）**
+3. **浏览器伴侣扩展 · 辅助采集 + 网申预填（不代提交）**
    - 配套 Edge / Chrome 扩展（`extensions/job_auto_collector/`）支持在 Boss 直聘、智联招聘、前程无忧、国聘网、实习僧等页面辅助采集岗位到本地桌面端（`127.0.0.1:8788`）。
    - 网申时支持读取待投递包一键填入基础字段与打招呼话术，**严格遵守「辅助预填、绝不代点提交（Autofill Only · Never Auto-Submit）」**，最终核对与提交始终由你本人确认。
 4. **Cloudflare Worker 零知识手机加密审阅（AES-256-GCM）**
@@ -95,11 +95,11 @@
 
 ## 快速开始（零环境 `.exe` 开箱即用）
 
-> **无需安装 Python、Node.js，也无需任何命令行或 `.bat` 脚本**——桌面客户端与本地 AI 后端引擎已完整封装进单一 Windows `.exe` 安装包。
+> **无需安装 Python、Node.js，也无需任何命令行或脚本**——桌面客户端与本地 AI 后端引擎已完整封装进单一 Windows `.exe` 安装包。
 
-1. 前往本仓库的 **[GitHub Releases](https://github.com/LI-11230930/Job-auto/releases)** 下载最新版本（可对照同页面的 `SHA256SUMS.txt` 校验文件完整性）：
-   - **`Job-auto Setup 1.8.0.exe`**：标准 Windows 安装向导，安装后直接通过桌面 / 开始菜单图标启动；
-   - **`Job-auto 1.8.0.exe`**：单文件便携版（Portable），**双击即开即用**，所有个人数据与配置存放在同目录下的 `Job-auto-Data` 文件夹中，不污染系统。
+1. 前往本仓库的 **[GitHub Releases](https://github.com/LI-11230930/Nexstep/releases)** 下载最新版本（可对照同页面的 `SHA256SUMS.txt` 校验文件完整性）：
+   - **`Nexstep Setup 1.0.0.exe`**：标准 Windows 安装向导，安装后直接通过桌面 / 开始菜单图标启动；
+   - **`Nexstep 1.0.0.exe`**：单文件便携版（Portable），**双击即开即用**，所有个人数据与配置存放在同目录下的 `Nexstep-Data` 文件夹中，不污染系统。
 2. 首次打开若尚未准备 API Key，可直接在审阅页点击 **「载入示例体验数据」**，完整体验单页简历、月度看板与零知识加密审阅全流程。
 
 <details>
