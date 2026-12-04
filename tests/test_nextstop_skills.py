@@ -1,4 +1,4 @@
-"""Unit tests for NextStop 4-template resume renderer & safe CDP HR outreach engine."""
+"""Unit tests for Nexstep 4-template resume renderer & safe CDP HR outreach engine."""
 
 from __future__ import annotations
 
@@ -169,7 +169,7 @@ def test_resume_enhancement_skill_engine_provider_agnostic_and_csv_adapter(tmp_p
         response_schema={"type": "object"},
     )
     enhanced = build_skill_enhanced_asset(base_asset)
-    assert "NextStop Resume Skill" in enhanced.system_instruction
+    assert "Nexstep Resume Skill" in enhanced.system_instruction
     assert "+skill" in enhanced.prompt_version
 
     class _FakeHallucinatingLLM:
