@@ -314,7 +314,7 @@ class StreamableHttpMcpClient:
             {
                 "protocolVersion": "2025-03-26",
                 "capabilities": {},
-                "clientInfo": {"name": "job-auto", "version": "1.8.0"},
+                "clientInfo": {"name": "nexstep", "version": "1.0.0"},
             },
         )
         # Send best-effort initialized notification

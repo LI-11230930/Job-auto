@@ -63,7 +63,7 @@ def create_review_app(
         logo_cache_dir=resolved_db.parent / "logo_cache",
     )
 
-    app = FastAPI(title="Job-auto Workbench API", version="1.8.0")
+    app = FastAPI(title="Nexstep Workbench API", version="1.0.0")
     install_local_security(app)
 
     @app.get("/health")

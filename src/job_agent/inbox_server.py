@@ -216,7 +216,7 @@ def create_inbox_app(
     inbox_dir: Path | None = None,
     refresh_progress: bool = True,
 ) -> FastAPI:
-    app = FastAPI(title="Job-Auto Local Inbox Receiver", version="1.8.0")
+    app = FastAPI(title="Nexstep Local Inbox Receiver", version="1.0.0")
     install_local_security(app)
     resolved_inbox = inbox_dir or (db_path.parent / "inbox")
 

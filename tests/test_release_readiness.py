@@ -1,4 +1,4 @@
-"""Release readiness tests for v1.8.0: E2EE cloud relay loop, WebCrypto interop, calendar view, autofill bundle & packaging metadata."""
+"""Release readiness tests for v1.0.0: E2EE cloud relay loop, WebCrypto interop, calendar view, autofill bundle & packaging metadata."""
 
 from __future__ import annotations
 
