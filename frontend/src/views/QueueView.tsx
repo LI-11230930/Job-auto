@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ExternalLink, FileOutput, PackageCheck, CalendarClock } from 'lucide-react'
+import { ExternalLink, FileOutput, PackageCheck, CalendarClock, MessageSquarePlus, ShieldAlert, Send } from 'lucide-react'
 import { api, type ApplicationItem } from '../lib/api'
 import { cn, formatChannelLabel } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
@@ -28,6 +28,47 @@ export function QueueView({ onToast }: QueueViewProps) {
   const [apps, setApps] = useState<ApplicationItem[]>([])
   const [jobType, setJobType] = useState<'all' | '校招' | '实习'>('all')
   const [loading, setLoading] = useState(true)
+
+  // Safe semi-auto HR outreach panel state (Boss直聘 / 智联招聘 via CDP)
+  const [outreachOpen, setOutreachOpen] = useState(false)
+  const [outreachLoading, setOutreachLoading] = useState(false)
+  const [outreachExecuting, setOutreachExecuting] = useState(false)
+  const [sentToday, setSentToday] = useState(0)
+  const [dailyCap, setDailyCap] = useState(25)
+  const [sendResumeAllowed, setSendResumeAllowed] = useState(true)
+  const [haltNotice, setHaltNotice] = useState('')
+  const [candidates, setCandidates] = useState<
+    {
+      application_id: number
+      job_id: number
+      platform: string
+      platform_label: string
+      company: string
+      title: string
+      url: string
+      greeting: string
+      already_sent: boolean
+      selected: boolean
+    }[]
+  >([])
+
+  const loadOutreach = useCallback(async () => {
+    setOutreachLoading(true)
+    try {
+      const res = await api.fetchOutreachCandidates(dailyCap)
+      setSentToday(res.sent_today ?? 0)
+      setCandidates(
+        (res.candidates || []).map((c) => ({
+          ...c,
+          selected: !c.already_sent,
+        })),
+      )
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '读取 Boss/智联候选列表失败', 'error')
+    } finally {
+      setOutreachLoading(false)
+    }
+  }, [dailyCap, onToast])
 
   const loadApps = useCallback(async () => {
     setLoading(true)
@@ -119,8 +160,166 @@ export function QueueView({ onToast }: QueueViewProps) {
               <FileOutput className="h-3.5 w-3.5" />
               导出填表 JSON
             </Button>
+            <Button
+              variant="signal"
+              size="xs"
+              onClick={() => {
+                const next = !outreachOpen
+                setOutreachOpen(next)
+                if (next) void loadOutreach()
+              }}
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              {outreachOpen ? '收起 HR 批量直聊' : 'Boss / 智联批量直聊'}
+            </Button>
           </div>
         </div>
+
+        {/* Safe Semi-Auto HR Outreach Drawer (Boss直聘 & 智联招聘) */}
+        {outreachOpen && (
+          <div className="mt-2 rounded-2xl border border-[var(--accent-border)] bg-[var(--bg-surface-1)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[13.5px] font-bold text-[var(--text-primary)]">
+                    Boss直聘 / 智联招聘 · 安全半自动批量沟通
+                  </span>
+                  <Badge tone="signal">今日已发 {sentToday} / {dailyCap}</Badge>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                  通过本机已登录的持久浏览器（CDP 9222）拟人化发送（6–14s 随机间隔、SQLite 去重、遇验证码/滑块立即安全熔断停机）。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendResumeAllowed}
+                    onChange={(e) => setSendResumeAllowed(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>平台允许时自动发送定制简历</span>
+                </label>
+                <div className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                  <span>日上限</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={dailyCap}
+                    onChange={(e) => setDailyCap(Math.max(1, Math.min(50, Number(e.target.value) || 25)))}
+                    className="h-7 w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 font-mono text-[11.5px] text-[var(--text-primary)]"
+                  />
+                </div>
+                <Button
+                  variant="signal"
+                  size="xs"
+                  disabled={outreachExecuting || candidates.filter((c) => c.selected && !c.already_sent).length === 0}
+                  onClick={async () => {
+                    const chosen = candidates.filter((c) => c.selected && !c.already_sent)
+                    if (chosen.length === 0) return
+                    setOutreachExecuting(true)
+                    setHaltNotice('')
+                    try {
+                      const res = await api.executeOutreachBatch({
+                        items: chosen.map((c) => ({
+                          application_id: c.application_id,
+                          job_id: c.job_id,
+                          platform: c.platform,
+                          company: c.company,
+                          title: c.title,
+                          url: c.url,
+                          greeting: c.greeting,
+                          send_resume: sendResumeAllowed,
+                        })),
+                        send_resume_when_allowed: sendResumeAllowed,
+                        daily_cap: dailyCap,
+                      })
+                      if (res.halted && res.halt_reason) {
+                        setHaltNotice(res.halt_reason)
+                        onToast(res.halt_reason, 'error')
+                      } else {
+                        onToast(`已完成 ${res.sent_count} 位 HR 的个性化沟通`, 'ok')
+                      }
+                      await Promise.all([loadOutreach(), loadApps()])
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : '批量沟通执行失败'
+                      setHaltNotice(msg)
+                      onToast(msg, 'error')
+                    } finally {
+                      setOutreachExecuting(false)
+                    }
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {outreachExecuting
+                    ? '安全发送中...'
+                    : `确认批量发起 (${candidates.filter((c) => c.selected && !c.already_sent).length})`}
+                </Button>
+              </div>
+            </div>
+
+            {haltNotice && (
+              <div className="flex items-start gap-2 rounded-xl border border-[var(--amber)]/35 bg-[var(--amber-soft)] px-3.5 py-2.5 text-[11.5px] text-[var(--amber)]">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{haltNotice}</span>
+              </div>
+            )}
+
+            {outreachLoading ? (
+              <div className="py-4 text-center text-[12px] text-[var(--text-muted)]">正在识别 Boss直聘 / 智联招聘队列岗位...</div>
+            ) : candidates.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
+                当前投递队列中暂无 Boss直聘 或 智联招聘 链接的岗位。先在「审阅台」通过对应平台岗位后即可在此批量确认话术。
+              </div>
+            ) : (
+              <div className="max-h-[240px] space-y-2 overflow-y-auto pr-1">
+                {candidates.map((cand, idx) => (
+                  <div
+                    key={cand.application_id}
+                    className={cn(
+                      'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2',
+                      cand.already_sent && 'opacity-55',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--text-primary)] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={cand.already_sent}
+                          checked={cand.selected}
+                          onChange={(e) => {
+                            const next = [...candidates]
+                            next[idx] = { ...cand, selected: e.target.checked }
+                            setCandidates(next)
+                          }}
+                          className="accent-[var(--accent)]"
+                        />
+                        <span>{cand.company}</span>
+                        <span className="font-normal text-[var(--text-secondary)]">· {cand.title}</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <Badge tone={cand.platform === 'boss' ? 'signal' : 'pass'}>{cand.platform_label}</Badge>
+                        {cand.already_sent && <Badge tone="neutral">已沟通过</Badge>}
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      disabled={cand.already_sent}
+                      value={cand.greeting}
+                      onChange={(e) => {
+                        const next = [...candidates]
+                        next[idx] = { ...cand, greeting: e.target.value }
+                        setCandidates(next)
+                      }}
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-2 text-[11.5px] leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Dashed Horizon Ruler */}
         <div className="flex flex-wrap items-center gap-2.5 border-t border-dashed border-[var(--border-strong)] pt-3">

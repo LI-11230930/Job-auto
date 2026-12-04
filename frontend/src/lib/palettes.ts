@@ -163,3 +163,75 @@ export const PALETTE_OPTIONS: PaletteMeta[] = [
 export function getPaletteMeta(id: StudioPalette): PaletteMeta {
   return PALETTE_OPTIONS.find((p) => p.id === id) ?? PALETTE_OPTIONS[0]
 }
+
+export interface SplashThemeConfig {
+  mode: 'sync' | 'custom'
+  bgStart: string
+  bgEnd: string
+  accent: string
+  textMode: 'dark' | 'light'
+}
+
+export const SPLASH_THEME_STORAGE_KEY = 'nextstop_splash_theme'
+
+export const SPLASH_CUSTOM_PRESETS: {
+  id: string
+  name: string
+  bgStart: string
+  bgEnd: string
+  accent: string
+  textMode: 'dark' | 'light'
+}[] = [
+  { id: 'swiss_mist', name: '瑞士雾白', bgStart: '#F8FAFC', bgEnd: '#E8EFF8', accent: '#1E5FE8', textMode: 'dark' },
+  { id: 'warm_paper', name: '暖纸沙金', bgStart: '#FAF6F0', bgEnd: '#EDE3D4', accent: '#B45309', textMode: 'dark' },
+  { id: 'mint_glass', name: '薄荷松石', bgStart: '#F2FAF7', bgEnd: '#DCEEE7', accent: '#0D9488', textMode: 'dark' },
+  { id: 'obsidian_orange', name: '曜石朱砂', bgStart: '#141720', bgEnd: '#090B10', accent: '#FF5E1A', textMode: 'light' },
+]
+
+export function deriveSyncSplashTheme(theme: StudioTheme, palette: StudioPalette): SplashThemeConfig {
+  const meta = getPaletteMeta(palette)
+  const petals = theme === 'dark' ? meta.petalsDark : meta.petalsLight
+  const swatches = theme === 'dark' ? meta.swatchesDark : meta.swatchesLight
+  return {
+    mode: 'sync',
+    bgStart: petals.skyInner,
+    bgEnd: petals.skyOuter,
+    accent: swatches[0],
+    textMode: theme === 'dark' ? 'light' : 'dark',
+  }
+}
+
+export function loadSplashThemeConfig(theme: StudioTheme, palette: StudioPalette): SplashThemeConfig {
+  try {
+    const raw = localStorage.getItem(SPLASH_THEME_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SplashThemeConfig>
+      if (parsed.mode === 'custom' && parsed.bgStart && parsed.bgEnd && parsed.accent) {
+        return {
+          mode: 'custom',
+          bgStart: parsed.bgStart,
+          bgEnd: parsed.bgEnd,
+          accent: parsed.accent,
+          textMode: parsed.textMode === 'light' ? 'light' : 'dark',
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return deriveSyncSplashTheme(theme, palette)
+}
+
+export function saveAndSyncSplashTheme(cfg: SplashThemeConfig): void {
+  try {
+    localStorage.setItem(SPLASH_THEME_STORAGE_KEY, JSON.stringify(cfg))
+  } catch {
+    // ignore storage errors
+  }
+  const desktop = (window as unknown as {
+    jobAutoDesktop?: { setSplashTheme?: (payload: SplashThemeConfig) => Promise<unknown> }
+  }).jobAutoDesktop
+  if (desktop?.setSplashTheme) {
+    void desktop.setSplashTheme(cfg)
+  }
+}

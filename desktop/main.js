@@ -352,8 +352,57 @@ function checkGitHubLatestRelease() {
   });
 }
 
+function getSplashThemePath() {
+  return path.join(resolveUserDataRoot(), 'local', 'splash_theme.json');
+}
+
+const DEFAULT_SPLASH_THEME = {
+  mode: 'sync',
+  bgStart: '#F8FAFC',
+  bgEnd: '#E8EFF8',
+  accent: '#1E5FE8',
+  textMode: 'dark',
+};
+
+function readSplashTheme() {
+  try {
+    const p = getSplashThemePath();
+    if (!fs.existsSync(p)) return { ...DEFAULT_SPLASH_THEME };
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf-8'));
+    return {
+      mode: parsed.mode === 'custom' ? 'custom' : 'sync',
+      bgStart: typeof parsed.bgStart === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.bgStart) ? parsed.bgStart : DEFAULT_SPLASH_THEME.bgStart,
+      bgEnd: typeof parsed.bgEnd === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.bgEnd) ? parsed.bgEnd : DEFAULT_SPLASH_THEME.bgEnd,
+      accent: typeof parsed.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accent) ? parsed.accent : DEFAULT_SPLASH_THEME.accent,
+      textMode: parsed.textMode === 'light' ? 'light' : 'dark',
+    };
+  } catch {
+    return { ...DEFAULT_SPLASH_THEME };
+  }
+}
+
+function saveSplashTheme(payload) {
+  try {
+    const next = {
+      mode: payload && payload.mode === 'custom' ? 'custom' : 'sync',
+      bgStart: payload && typeof payload.bgStart === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.bgStart) ? payload.bgStart : DEFAULT_SPLASH_THEME.bgStart,
+      bgEnd: payload && typeof payload.bgEnd === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.bgEnd) ? payload.bgEnd : DEFAULT_SPLASH_THEME.bgEnd,
+      accent: payload && typeof payload.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.accent) ? payload.accent : DEFAULT_SPLASH_THEME.accent,
+      textMode: payload && payload.textMode === 'light' ? 'light' : 'dark',
+    };
+    const p = getSplashThemePath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(next, null, 2), 'utf-8');
+    return next;
+  } catch {
+    return readSplashTheme();
+  }
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('desktop:get-cached-snapshot', () => readOptimisticCache());
+  ipcMain.handle('desktop:get-splash-theme', () => readSplashTheme());
+  ipcMain.handle('desktop:set-splash-theme', (_event, payload) => saveSplashTheme(payload));
   ipcMain.handle('desktop:open-logs', () => {
     const logsDir = path.join(resolveUserDataRoot(), 'logs');
     fs.mkdirSync(logsDir, { recursive: true });
@@ -380,12 +429,19 @@ function registerIpcHandlers() {
     return ok;
   });
   ipcMain.handle('desktop:check-updates', () => checkGitHubLatestRelease());
+  ipcMain.handle('desktop:get-close-pref', () => closePreference);
   ipcMain.handle('desktop:set-close-pref', (_event, pref) => {
     saveClosePreference(pref);
     return closePreference;
   });
   ipcMain.handle('desktop:window-action', (_event, action) => {
-    if (action === 'minimize-tray') {
+    if (action === 'request-close') {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.close();
+      }
+      return true;
+    }
+    if (action === 'minimize-tray' || action === 'close-to-tray' || action === 'hide') {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.hide();
       }
@@ -394,6 +450,16 @@ function registerIpcHandlers() {
     if (action === 'minimize') {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.minimize();
+      }
+      return true;
+    }
+    if (action === 'maximize') {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMaximized()) {
+          mainWindow.unmaximize();
+        } else {
+          mainWindow.maximize();
+        }
       }
       return true;
     }
@@ -417,7 +483,7 @@ function buildLoadingHtml(errorMessage = '') {
     <html lang="zh-CN">
       <body style="font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
         <div style="text-align:center;max-width:460px;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;">
-          <h2 style="margin:0 0 10px 0;">Job-auto 智能求职助手 App</h2>
+          <h2 style="margin:0 0 10px 0;">下一站 · NextStop 求职智能体</h2>
           ${detail}
         </div>
       </body>
@@ -452,9 +518,9 @@ function createTray() {
   if (tray) return;
   const icon = loadAppIcon();
   tray = new Tray(icon);
-  tray.setToolTip('Job-auto 智能求职助手 App');
+  tray.setToolTip('下一站 · NextStop 求职智能体');
   const menu = Menu.buildFromTemplate([
-    { label: '打开 Job-auto App', click: () => showWindow('/review') },
+    { label: '打开 下一站', click: () => showWindow('/review') },
     { label: '查看消息通知中心', click: () => showWindow('/review#inbox') },
     { label: '偏好与账号设置', click: () => showWindow('/review#settings') },
     { label: '打开开发进度看板 (浏览器)', click: () => shell.openExternal(`${BASE_URL}/progress`) },
@@ -466,7 +532,7 @@ function createTray() {
         const info = await checkGitHubLatestRelease();
         if (Notification.isSupported()) {
           new Notification({
-            title: 'Job-auto GitHub Release 检查',
+            title: '下一站 GitHub Release 检查',
             body: info.ok && info.latest_tag
               ? `当前 ${info.current_version}，仓库最新标签：${info.latest_tag}`
               : `当前版本 ${info.current_version}（暂未发布或网络不可达，点击前往 Releases）`,
@@ -477,7 +543,7 @@ function createTray() {
     },
     { type: 'separator' },
     {
-      label: '退出 Job-auto',
+      label: '退出 下一站',
       click: () => {
         isQuitting = true;
         if (notifyTimer) clearInterval(notifyTimer);
@@ -497,7 +563,7 @@ async function pollNotifications() {
     const data = JSON.parse(res.body || '{}');
     const unread = Number(data.unread_count || 0);
     if (tray) {
-      tray.setToolTip(unread > 0 ? `Job-auto App（${unread} 条新求职提醒）` : 'Job-auto 智能求职助手 App');
+      tray.setToolTip(unread > 0 ? `下一站（${unread} 条新求职提醒）` : '下一站 · NextStop 求职智能体');
     }
     const items = Array.isArray(data.items) ? data.items : [];
     syncOptimisticCache();
@@ -506,7 +572,7 @@ async function pollNotifications() {
       lastNotifiedId = Number(newest.id);
       if (Notification.isSupported()) {
         const toast = new Notification({
-          title: newest.title || 'Job-auto 求职提醒',
+          title: newest.title || '下一站 求职提醒',
           body: newest.body || '',
         });
         toast.on('click', () => {
@@ -521,14 +587,88 @@ async function pollNotifications() {
   }
 }
 
+async function crossfadeSplashToMain(splashWin, mainWin) {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  try {
+    if (splashWin && !splashWin.isDestroyed()) {
+      const b = splashWin.getBounds();
+      mainWin.setBounds(b);
+      splashWin.setAlwaysOnTop(true);
+      splashWin.webContents.executeJavaScript("document.body.classList.add('exiting')").catch(() => {});
+    }
+    mainWin.setOpacity(0);
+    mainWin.show();
+    const durationMs = 340;
+    const stepMs = 16;
+    const totalSteps = Math.max(1, Math.round(durationMs / stepMs));
+    for (let i = 1; i <= totalSteps; i += 1) {
+      const t = i / totalSteps;
+      // Smooth cubic ease-out: 1 - (1 - t)^3
+      const eased = 1 - Math.pow(1 - t, 3);
+      if (!mainWin.isDestroyed()) {
+        mainWin.setOpacity(Math.min(1, eased));
+      }
+      if (splashWin && !splashWin.isDestroyed()) {
+        splashWin.setOpacity(Math.max(0, 1 - eased));
+      }
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    if (!mainWin.isDestroyed()) {
+      mainWin.setOpacity(1);
+      mainWin.focus();
+    }
+  } finally {
+    if (splashWin && !splashWin.isDestroyed()) {
+      splashWin.destroy();
+    }
+  }
+}
+
 async function createWindow(initialPath = '/review') {
   const icon = loadAppIcon();
+  const splashTheme = readSplashTheme();
+  const splashFile = path.join(__dirname, 'splash.html');
+  const hasSplash = fs.existsSync(splashFile);
+  let splashWin = null;
+  const splashStartedAt = Date.now();
+
+  if (hasSplash) {
+    splashWin = new BrowserWindow({
+      width: 1360,
+      height: 860,
+      center: true,
+      frame: false,
+      resizable: false,
+      backgroundColor: splashTheme.bgStart || '#F8FAFC',
+      title: '下一站 · NextStop',
+      icon,
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    await splashWin.loadFile(splashFile, {
+      query: {
+        bgStart: splashTheme.bgStart,
+        bgEnd: splashTheme.bgEnd,
+        accent: splashTheme.accent,
+        textMode: splashTheme.textMode,
+      },
+    });
+  }
+
   mainWindow = new BrowserWindow({
-    width: 1320,
+    width: 1360,
     height: 860,
     minWidth: 980,
     minHeight: 680,
-    title: 'Job-auto 智能求职助手 App',
+    center: true,
+    show: !hasSplash,
+    frame: false,
+    backgroundColor: splashTheme.bgStart || '#F8FAFC',
+    title: '下一站 · NextStop',
     icon,
     autoHideMenuBar: true,
     webPreferences: {
@@ -569,19 +709,31 @@ async function createWindow(initialPath = '/review') {
   });
 
   const sidecarPromise = ensureSidecarRunning();
-  const splashFile = path.join(__dirname, 'splash.html');
-  if (fs.existsSync(splashFile)) {
-    await mainWindow.loadFile(splashFile);
-  } else {
+  if (!hasSplash) {
     await mainWindow.loadURL(buildLoadingHtml());
   }
+
   const ready = await sidecarPromise;
   if (ready && mainWindow && !mainWindow.isDestroyed()) {
     await mainWindow.loadURL(`${BASE_URL}${initialPath}`);
+    // Wait briefly so React Spatial Hub finishes first paint before revealing
+    await new Promise((r) => setTimeout(r, 220));
+    const minSplashMs = 1350;
+    const elapsed = Date.now() - splashStartedAt;
+    if (hasSplash && elapsed < minSplashMs) {
+      await new Promise((r) => setTimeout(r, minSplashMs - elapsed));
+    }
+    if (splashWin && !splashWin.isDestroyed()) {
+      await crossfadeSplashToMain(splashWin, mainWindow);
+    } else if (!mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
     syncOptimisticCache();
   } else if (mainWindow && !mainWindow.isDestroyed()) {
-    if (fs.existsSync(splashFile)) {
-      mainWindow.webContents.send('sidecar:status', {
+    const errWin = splashWin && !splashWin.isDestroyed() ? splashWin : mainWindow;
+    if (hasSplash) {
+      errWin.webContents.send('sidecar:status', {
         state: 'error',
         message: '内置本地后端服务未能在 25 秒内就绪，请检查日志目录或 8788 端口占用。',
       });

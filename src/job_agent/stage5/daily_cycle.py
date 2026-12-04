@@ -113,6 +113,113 @@ def _run_public_sync_step(db: Database, cfg: UserConfig) -> dict[str, Any]:
     return step
 
 
+def run_all_detected_sources_sync(
+    db: Database,
+    cfg: UserConfig,
+    *,
+    root: Path | None = None,
+    cdp_url: str = "http://127.0.0.1:9222",
+) -> dict[str, Any]:
+    """One-click all-sources sync: runs migrated campus native adapters + all public adapters + any auto-detected local/browser feeds."""
+    from ..sources.campus_native import (
+        AutoLocalCsvAdapter,
+        GiveMeOCPublicAdapter,
+        NeteaseCareersPublicAdapter,
+        TencentCareersPublicAdapter,
+    )
+
+    base_root = root or Path.cwd()
+    step = _run_public_sync_step(db, cfg)
+    detected: list[str] = list(step.get("sources", {}).keys())
+
+    # 1. Run migrated standalone campus-site native adapters (independent of external campus site)
+    cookie_candidates = [
+        base_root / "local" / "givemeoc_cookies.json",
+        base_root / "data" / "givemeoc_cookies.json",
+    ]
+    campus_cfg_path = (cfg.data_sources.campus_site_jobs_path or "").strip()
+    if campus_cfg_path:
+        cookie_candidates.append(Path(campus_cfg_path).parent / "givemeoc_cookies.json")
+    cookie_file = next((p for p in cookie_candidates if p.is_file()), None)
+
+    native_adapters = (
+        TencentCareersPublicAdapter(max_pages=3, page_size=30, exclude_social=True),
+        NeteaseCareersPublicAdapter(max_pages=3, page_size=30, exclude_social=True),
+        GiveMeOCPublicAdapter(max_pages=4, exclude_social=True, cookie_path=cookie_file),
+    )
+
+    def _run_native(adapter: Any) -> tuple[str, list[dict[str, Any]], Exception | None]:
+        try:
+            return adapter.source_name, list(adapter.fetch_jobs()), None
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            return adapter.source_name, [], exc
+
+    with ThreadPoolExecutor(max_workers=len(native_adapters)) as pool:
+        native_results = list(pool.map(_run_native, native_adapters))
+
+    for source_name, rows, exc in native_results:
+        detected.append(source_name)
+        if exc is not None:
+            step["errors"].append(f"{source_name}: {exc}")
+            continue
+        step["sources"][source_name] = {
+            "fetched": len(rows),
+            **db.upsert_jobs(rows),
+        }
+
+    # 2. Auto-detect any local CSV files (extra_csv_paths + local/imports/*.csv + campus site sibling 数据/*.csv)
+    csv_candidates: list[Path] = []
+    for raw_csv in cfg.data_sources.extra_csv_paths:
+        p = Path(raw_csv)
+        if not p.is_absolute():
+            p = (base_root / p).resolve()
+        if p.is_file():
+            csv_candidates.append(p)
+    for folder in (base_root / "local" / "imports", base_root / "data" / "imports"):
+        if folder.is_dir():
+            csv_candidates.extend(sorted(folder.glob("*.csv")))
+    if campus_cfg_path:
+        sibling_csv_dir = Path(campus_cfg_path).parent.parent / "数据"
+        if sibling_csv_dir.is_dir():
+            csv_candidates.extend(sorted(sibling_csv_dir.glob("*.csv")))
+
+    unique_csvs = list(dict.fromkeys(csv_candidates))
+    if unique_csvs:
+        detected.append(f"local_csv({len(unique_csvs)})")
+        try:
+            csv_rows = list(AutoLocalCsvAdapter(unique_csvs, exclude_social=True).fetch_jobs())
+            step["sources"]["local_csv"] = {
+                "files": [p.name for p in unique_csvs],
+                "fetched": len(csv_rows),
+                **db.upsert_jobs(csv_rows),
+            }
+        except (OSError, ValueError) as exc:
+            step["errors"].append(f"local_csv: {exc}")
+
+    # 3. Auto-detect Edge CDP 9222 logged-in tabs (Boss直聘 / 智联 / 网申页)
+    edge_res = _run_edge_takeover_step(db, cdp_url=cdp_url, edge_sweep=False)
+    if edge_res.get("cdp_available"):
+        detected.append("edge_cdp_tabs")
+        step["sources"]["edge_cdp_tabs"] = edge_res
+
+    total_inserted = sum(
+        int(v.get("inserted", 0)) for v in step["sources"].values() if isinstance(v, dict)
+    )
+    total_updated = sum(
+        int(v.get("updated", 0)) for v in step["sources"].values() if isinstance(v, dict)
+    )
+    return {
+        "status": "ok",
+        "detected_sources": list(dict.fromkeys(detected)),
+        "sources_count": len(step["sources"]),
+        "total_inserted": total_inserted,
+        "total_updated": total_updated,
+        "expired_archived": step.get("expired_archived", 0),
+        "sources": step["sources"],
+        "errors": step["errors"],
+    }
+
+
 def _probe_edge_cdp(cdp_url: str) -> bool:
     version_url = f"{cdp_url.rstrip('/')}/json/version"
     try:

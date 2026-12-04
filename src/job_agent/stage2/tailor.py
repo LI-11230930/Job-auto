@@ -13,6 +13,12 @@ from ..llm.base import LLMProvider, load_prompt_asset
 from ..master import MasterProfile, QABank
 from .factcheck import verify_tailored_resume
 from .pdf_render import load_safe_display_contact, render_single_page_resume_pdf
+from .resume_skill import (
+    build_profile_with_ranked_skills,
+    build_skill_enhanced_asset,
+    compute_ats_coverage,
+    extract_jd_ats_keywords,
+)
 
 
 def _safe_folder_name(job_id: int, company: str, title: str) -> str:
@@ -153,20 +159,37 @@ def build_package_for_match(
     max_retries: int = 2,
 ) -> dict[str, Any]:
     """Run tailor -> factcheck retry loop -> 1-page PDF -> diff.md -> DB package record."""
-    asset = load_prompt_asset(prompts_root, "resume_tailor")
+    base_asset = load_prompt_asset(prompts_root, "resume_tailor")
+    asset = build_skill_enhanced_asset(base_asset)
     model_used = cfg.llm.default_model or asset.recommended_model
     strategy = json.loads(match_row.get("strategy_json") or "{}")
     job_type = str(job.get("job_type") or "校招")
+    jd_text = str(job.get("jd_text") or "")
+    title = str(job.get("title") or "")
+
+    ranked_profile = build_profile_with_ranked_skills(profile, jd_text, title)
+    ats_keywords = extract_jd_ats_keywords(jd_text, title)
+    baseline_corpus = [
+        *(b.text for exp in ranked_profile.experiences for b in exp.bullets),
+        *(s.name for s in ranked_profile.skills),
+        *ranked_profile.certifications,
+    ]
+    ats_before = compute_ats_coverage(ats_keywords, baseline_corpus)
 
     base_payload: dict[str, Any] = {
         "job": {
             "company": job.get("company"),
-            "title": job.get("title"),
+            "title": title,
             "job_type": job_type,
-            "jd_text": (job.get("jd_text") or "")[:3000],
+            "jd_text": jd_text[:3000],
+        },
+        "ats_analysis": {
+            **ats_keywords,
+            "baseline_coverage_pct": ats_before["coverage_pct"],
+            "missing_in_master": ats_before["missing_keywords"],
         },
         "strategy": strategy,
-        "master_profile": profile.model_dump(),
+        "master_profile": ranked_profile.model_dump(),
         "intern_availability": cfg.profile.intern_availability if job_type == "实习" else "",
     }
 
@@ -212,22 +235,58 @@ def build_package_for_match(
     contact = load_safe_display_contact(vault_dir, fallback_resume_dir=fallback_dir)
 
     pdf_meta = render_single_page_resume_pdf(
-        profile=profile,
+        profile=ranked_profile,
         tailored=tailored,
         job=job,
         output_pdf_path=pdf_path,
         contact=contact,
         intern_availability=cfg.profile.intern_availability,
     )
+    after_corpus = [
+        str(tailored.get("summary") or ""),
+        *(str(x.get("rewritten") or "") for x in tailored.get("selected") or []),
+        *(s.name for s in ranked_profile.skills),
+        *ranked_profile.certifications,
+    ]
+    ats_after = compute_ats_coverage(ats_keywords, after_corpus)
+    ats_report = {
+        "must_have": ats_keywords["must_have"],
+        "nice_to_have": ats_keywords["nice_to_have"],
+        "before_pct": ats_before["coverage_pct"],
+        "after_pct": ats_after["coverage_pct"],
+        "hit_keywords": ats_after["hit_keywords"],
+        "missing_keywords": ats_after["missing_keywords"],
+        "gap_guidance": ats_after["gap_guidance"],
+    }
+    (pkg_dir / "tailored.json").write_text(
+        json.dumps(
+            {
+                "summary": tailored.get("summary", ""),
+                "selected": tailored.get("selected", []),
+                "template_id": "executive_classic",
+                "source": "ai_tailor",
+                "ats_report": ats_report,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     diff_md = build_diff_markdown(
         job=job,
         match_row=match_row,
-        profile=profile,
+        profile=ranked_profile,
         tailored=tailored,
         factcheck_status=factcheck_status,
         retry_count=retry_count,
         violations_log=violations_log,
         pdf_meta=pdf_meta,
+    )
+    diff_md += (
+        "\n## 内置简历强化技能 ATS 覆盖报告（全模型通用引擎）\n"
+        f"- **ATS 覆盖率**: `{ats_before['coverage_pct']}%` → `{ats_after['coverage_pct']}%`（命中 {len(ats_after['hit_keywords'])}/{ats_after['total_keywords']}）\n"
+        f"- **已命中关键词**: `{'、'.join(ats_after['hit_keywords']) or '无'}`\n"
+        f"- **诚实差距提示**: {ats_after['gap_guidance']}\n"
     )
     diff_path.write_text(diff_md, encoding="utf-8")
 

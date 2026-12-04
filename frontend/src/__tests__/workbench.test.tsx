@@ -2,7 +2,9 @@ import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { AstrolabeHub, type HubMetrics } from '../components/AstrolabeHub'
+import { extractCompanyInitials } from '../components/ui/CompanyAvatar'
 import { SettingsView } from '../views/SettingsView'
+import { SpatialHubView } from '../views/SpatialHubView'
 import { TodayView } from '../views/TodayView'
 import { api } from '../lib/api'
 
@@ -339,5 +341,35 @@ describe('Job-auto Frontend Workbench', () => {
       expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/packages/42/decision'))).toBe(true)
       expect(onRefreshHub).toHaveBeenCalled()
     })
+  })
+
+  it('extractCompanyInitials strips Chinese province/city prefixes to show true brand names', () => {
+    expect(extractCompanyInitials('山东健诚会计师事务所')).toBe('健诚')
+    expect(extractCompanyInitials('陕西衡律会计师事务所(普通合伙)')).toBe('衡律')
+    expect(extractCompanyInitials('山东新势力化工集团有限公司')).toBe('新势')
+    expect(extractCompanyInitials('深圳市腾讯计算机系统有限公司')).toBe('腾讯')
+    expect(extractCompanyInitials('杭州宇树科技有限公司')).toBe('宇树')
+    expect(extractCompanyInitials('北京字节跳动科技有限公司')).toBe('字节')
+    expect(extractCompanyInitials('中国移动通信集团有限公司')).toBe('移动')
+    expect(extractCompanyInitials('ByteDance Tech')).toBe('BT')
+  })
+
+  it('SpatialHubView renders orbital constellation stations and navigates on click', () => {
+    const onSelect = vi.fn()
+    render(
+      <SpatialHubView
+        onSelectModule={onSelect}
+        pendingCount={4}
+        activeJobs={28}
+        recent24h={6}
+        queueCount={3}
+        unreadCount={2}
+        llmProviderLabel="Google Gemini"
+        llmModel="gemini-3.8-flash"
+      />,
+    )
+    expect(screen.getByText('下一站 · NextStop')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('人工审阅台'))
+    expect(onSelect).toHaveBeenCalledWith('review')
   })
 })

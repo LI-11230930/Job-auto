@@ -127,6 +127,13 @@ def build_stage5_ops_router(ctx: WorkbenchContext) -> APIRouter:
             send_email=False,
         )
 
+    @router.post("/api/stage5/sync-all-sources")
+    def api_stage5_sync_all_sources() -> dict[str, Any]:
+        from ...stage5.daily_cycle import run_all_detected_sources_sync
+
+        cur_cfg = load_user_config()
+        return run_all_detected_sources_sync(db, cur_cfg, root=root)
+
     @router.post("/api/stage5/run-screen")
     def api_stage5_run_screen() -> dict[str, Any]:
         from ...stage5 import run_daily_cycle

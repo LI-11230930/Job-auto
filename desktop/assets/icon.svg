@@ -1,28 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#18181b"/>
-      <stop offset="58%" stop-color="#27272a"/>
-      <stop offset="100%" stop-color="#3f3f46"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="26%" cy="20%" r="58%">
-      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="goldSpark" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fde68a"/>
-      <stop offset="50%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#d97706"/>
-    </linearGradient>
-  </defs>
-  <rect x="28" y="28" width="456" height="456" rx="105" fill="url(#bg)"/>
-  <rect x="28" y="28" width="456" height="456" rx="105" fill="url(#glow)"/>
-  <rect x="30.5" y="30.5" width="451" height="451" rx="103" fill="none" stroke="rgba(255,255,255,0.20)" stroke-width="4"/>
-  <!-- Briefcase frame -->
-  <path d="M202 150 V126 A19 19 0 0 1 221 107 H291 A19 19 0 0 1 310 126 V150" fill="none" stroke="rgba(244,244,245,0.48)" stroke-width="8" stroke-linecap="round"/>
-  <rect x="123" y="150" width="266" height="232" rx="44" fill="rgba(255,255,255,0.06)" stroke="rgba(244,244,245,0.34)" stroke-width="8"/>
-  <!-- Bold J monogram -->
-  <path d="M224 195 H290 M289 195 V289 A55.5 55.5 0 0 1 180.5 306" fill="none" stroke="#ffffff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Financial gold spark accent -->
-  <path d="M358 123 L367 145 L389 154 L367 163 L358 185 L349 163 L327 154 L349 145 Z" fill="url(#goldSpark)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="512" height="512" fill="none">
+  <rect x="6" y="6" width="228" height="228" rx="54" fill="#121317"/>
+  <rect x="7.5" y="7.5" width="225" height="225" rx="52.5" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2"/>
+  <path d="M64 172 V74" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <path d="M64 74 L170 166" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="20" stroke-linecap="round"/>
+  <path d="M64 172 L170 74" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <path d="M170 166 V98" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="170" cy="70" r="18" fill="#FF5E1A"/>
+  <circle cx="170" cy="70" r="7" fill="#121317"/>
+  <circle cx="64" cy="172" r="6" fill="#121317"/>
 </svg>

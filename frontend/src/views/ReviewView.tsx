@@ -15,7 +15,7 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { CompanyAvatar } from '../components/ui/CompanyAvatar'
 import { Kbd } from '../components/ui/Kbd'
-import { PdfCanvasViewer } from '../components/ui/PdfCanvasViewer'
+import { ResumeWysiwygEditor } from '../components/ResumeWysiwygEditor'
 import { ScoreRing } from '../components/ui/ScoreRing'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 
@@ -40,6 +40,19 @@ export function ReviewView({ onToast, onCountsChange, refreshSignal = 0 }: Revie
   const [loading, setLoading] = useState(true)
   const [deciding, setDeciding] = useState(false)
   const [verifyingCompany, setVerifyingCompany] = useState(false)
+  const [templates, setTemplates] = useState<
+    { id: string; name: string; tagline: string; best_for: string; style_note: string; accent_hex: string }[]
+  >([])
+  const [activeTemplate, setActiveTemplate] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    void api
+      .fetchResumeTemplates()
+      .then((res) => {
+        setTemplates(res.templates || [])
+      })
+      .catch(() => {})
+  }, [])
 
   const loadList = useCallback(async () => {
     setLoading(true)
@@ -177,11 +190,20 @@ export function ReviewView({ onToast, onCountsChange, refreshSignal = 0 }: Revie
               {loading ? '正在加载定制简历灯箱...' : '当前筛选下暂无待审投递包'}
             </div>
           ) : (
-            <PdfCanvasViewer
-              url={`/api/packages/${activePkg.package_id}/pdf`}
-              downloadUrl={`/api/packages/${activePkg.package_id}/pdf?download=1`}
-              title="A4 单页定制简历 · 灯箱原稿"
-            />
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="min-h-0 flex-1">
+                <ResumeWysiwygEditor
+                  packageId={activePkg.package_id}
+                  initialTemplateId={activeTemplate}
+                  templates={templates}
+                  onToast={onToast}
+                  onTemplateChange={(tid) => setActiveTemplate(tid)}
+                  onSavedPdf={(tid) => {
+                    setActiveTemplate(tid)
+                  }}
+                />
+              </div>
+            </div>
           )}
         </div>
 

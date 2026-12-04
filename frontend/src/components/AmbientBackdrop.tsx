@@ -17,7 +17,7 @@ export function AmbientBackdrop({ theme, palette, children }: AmbientBackdropPro
 
   return (
     <div
-      className="relative flex h-screen w-screen items-center justify-center overflow-hidden p-3 sm:p-4 text-[var(--text-primary)]"
+      className="relative flex h-screen w-screen items-center justify-center overflow-hidden p-0 text-[var(--text-primary)]"
       style={{
         background: `radial-gradient(ellipse 92% 82% at 50% 42%, ${c.skyInner} 0%, ${c.skyMid} 56%, ${c.skyOuter} 100%)`,
       }}

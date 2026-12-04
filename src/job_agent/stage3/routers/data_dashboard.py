@@ -573,6 +573,36 @@ def build_data_dashboard_router(ctx: WorkbenchContext) -> APIRouter:
                     dash_cache["cf_fp"] = cf_fp
                     dash_cache["custom_passed_jobs"] = custom_passed_jobs
 
+            trend_where = ["length(created_at) >= 10"]
+            trend_params: list[Any] = []
+            if src_filter != "all":
+                if src_filter == "campus_site":
+                    trend_where.append("LOWER(source) LIKE 'campus_site%'")
+                else:
+                    trend_where.append("LOWER(source) = ?")
+                    trend_params.append(src_filter)
+            if type_filter != "all":
+                trend_where.append("job_type = ?")
+                trend_params.append(type_filter)
+            if status_filter != "all":
+                trend_where.append("LOWER(status) = ?")
+                trend_params.append(status_filter)
+            if q_low:
+                like_q = f"%{q_low}%"
+                trend_where.append("(LOWER(company) LIKE ? OR LOWER(title) LIKE ? OR LOWER(cities_json) LIKE ?)")
+                trend_params.extend([like_q, like_q, like_q])
+
+            trend_sql = (
+                "SELECT substr(created_at, 1, 10) AS day_key, COUNT(*) AS cnt "
+                f"FROM jobs WHERE {' AND '.join(trend_where)} "
+                "GROUP BY day_key ORDER BY day_key DESC LIMIT 14"
+            )
+            filtered_trend_rows = conn.execute(trend_sql, trend_params).fetchall()
+            filtered_daily_trend = [
+                {"date": str(dr[0]), "count": int(dr[1])}
+                for dr in reversed(filtered_trend_rows)
+            ]
+
         return {
             "status": "ok",
             "summary": {
@@ -594,7 +624,7 @@ def build_data_dashboard_router(ctx: WorkbenchContext) -> APIRouter:
                 "by_job_type": cached_agg["by_job_type"],
                 "by_channel": cached_agg["by_channel"],
                 "top_cities": cached_agg["top_cities"],
-                "daily_trend": cached_agg["daily_trend"],
+                "daily_trend": filtered_daily_trend,
             },
             "recent_runs": cached_agg["recent_runs"],
             "jobs": filtered_items,

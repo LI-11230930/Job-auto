@@ -311,4 +311,666 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
         return {"status": "ok", **res}
 
 
+    @router.get("/api/resume/templates")
+    def api_resume_templates() -> dict[str, Any]:
+        from ...stage2.pdf_render import get_resume_templates
+
+        return {
+            "status": "ok",
+            "default_template": "executive_classic",
+            "templates": get_resume_templates(),
+        }
+
+    def _parse_tailored_from_diff_md(diff_path: Path) -> dict[str, Any] | None:
+        import re
+
+        if not diff_path.is_file():
+            return None
+        try:
+            text = diff_path.read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+        summary = ""
+        sum_match = re.search(r"##\s*个人定位摘要\s*\n+>\s*(.+)", text)
+        if sum_match:
+            summary = sum_match.group(1).strip()
+
+        # Stop before ## 未入选要点 so omitted bullets are never pulled back in
+        selected_section = text.split("## 未入选要点")[0]
+        selected: list[dict[str, str]] = []
+        pattern = re.compile(
+            r"###\s*`([^`]+)`[^\n]*\n(?:.*?-\s*\*\*定制输出\*\*:\s*([^\n]+))",
+            re.DOTALL,
+        )
+        for m in pattern.finditer(selected_section):
+            bid = m.group(1).strip()
+            rewritten = m.group(2).strip()
+            if bid and rewritten:
+                selected.append({"id": bid, "rewritten": rewritten})
+
+        if not selected:
+            return None
+        return {
+            "summary": summary,
+            "selected": selected,
+            "template_id": "executive_classic",
+            "source": "ai_diff",
+        }
+
+    def _load_profile_and_tailored(
+        package_id: int,
+        pkg: dict[str, Any],
+        pdf_path: Path,
+        cur_cfg: Any,
+    ) -> tuple[Any, dict[str, Any]]:
+        from ...master import (
+            MasterBullet,
+            MasterEducation,
+            MasterExperience,
+            MasterProfile,
+            SkillItem,
+        )
+
+        mv = db.get_latest_master_version(prefer_real=True)
+        if mv and mv.get("profile_json"):
+            profile = MasterProfile.model_validate_json(str(mv["profile_json"]))
+            all_bullets = [b for exp in profile.experiences for b in exp.bullets]
+            default_tailored: dict[str, Any] = {
+                "summary": f"针对 {pkg.get('company', '')} · {pkg.get('title', '')} 定制简历",
+                "selected": [{"id": b.id, "rewritten": b.text} for b in all_bullets[:10]],
+                "template_id": "executive_classic",
+            }
+        else:
+            reasons_text = []
+            for r in pkg.get("reasons") or []:
+                if isinstance(r, dict):
+                    ev = str(r.get("evidence") or "").strip()
+                    if ev:
+                        reasons_text.append(ev)
+                elif isinstance(r, str) and r.strip():
+                    reasons_text.append(r.strip())
+            if not reasons_text:
+                reasons_text = ["具备扎实的专业背景与岗位目标契合度，已完成本地 Fact-Check 校验。"]
+
+            bullets = [MasterBullet(id=f"demo_{i+1}", text=txt, tags=[]) for i, txt in enumerate(reasons_text[:6])]
+            profile = MasterProfile(
+                version_tag="demo-fallback",
+                education=MasterEducation(
+                    school="示例高校",
+                    college="信息与管理学院",
+                    major=cur_cfg.profile.major or "计算机与数据科学",
+                    degree=cur_cfg.profile.degree or "本科",
+                    graduation_year=cur_cfg.profile.graduation_year or 2027,
+                    period="2023.09 - 2027.06",
+                    core_courses=["数据结构", "数据库原理", "统计学", "财务与业务分析"],
+                ),
+                certifications=["英语六级 CET-6"],
+                experiences=[
+                    MasterExperience(
+                        id="exp_demo_1",
+                        category="internship",
+                        organization="核心项目与实习经历",
+                        role=str(pkg.get("title") or "目标岗位匹配经历"),
+                        period="2025.06 - 2026.08",
+                        bullets=bullets,
+                    )
+                ],
+                skills=[SkillItem(name="Python / SQL / Excel", level="熟练", category="核心工具")],
+            )
+            default_tailored = {
+                "summary": f"针对 {pkg.get('company', '')} · {pkg.get('title', '')} 定制的一页 A4 简历。",
+                "selected": [{"id": b.id, "rewritten": b.text} for b in bullets],
+                "template_id": "executive_classic",
+            }
+
+        diff_tailored = _parse_tailored_from_diff_md(pdf_path.parent / "diff.md")
+        tailored_file = pdf_path.parent / "tailored.json"
+        if tailored_file.is_file():
+            try:
+                saved = json.loads(tailored_file.read_text(encoding="utf-8"))
+                # Respect tailored.json if explicitly saved by user/AI; otherwise prefer authentic diff.md over raw fallback
+                if (
+                    isinstance(saved, dict)
+                    and isinstance(saved.get("selected"), list)
+                    and (saved.get("source") in {"user_saved", "ai_tailor"} or diff_tailored is None)
+                ):
+                    return profile, {
+                        "summary": str(saved.get("summary") or (diff_tailored["summary"] if diff_tailored else default_tailored["summary"])),
+                        "selected": [
+                            {"id": str(x.get("id") or ""), "rewritten": str(x.get("rewritten") or "")}
+                            for x in saved["selected"]
+                            if isinstance(x, dict) and str(x.get("id") or "").strip()
+                        ],
+                        "template_id": str(saved.get("template_id") or "executive_classic"),
+                        "source": str(saved.get("source") or "ai_tailor"),
+                    }
+            except (OSError, ValueError):
+                pass
+        if diff_tailored is not None:
+            # Preserve template_id if tailored.json recorded a template switch
+            if tailored_file.is_file():
+                try:
+                    saved_tpl = json.loads(tailored_file.read_text(encoding="utf-8")).get("template_id")
+                    if saved_tpl:
+                        diff_tailored["template_id"] = str(saved_tpl)
+                except (OSError, ValueError):
+                    pass
+            return profile, diff_tailored
+        return profile, default_tailored
+
+    @router.get("/api/packages/{package_id}/resume-draft")
+    def api_get_resume_draft(package_id: int) -> dict[str, Any]:
+        from ...stage2.resume_skill import compute_ats_coverage, extract_jd_ats_keywords
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        pdf_raw = str(pkg.get("resume_pdf_path") or "").strip()
+        pdf_path = Path(pdf_raw) if pdf_raw else (resolved_output / "packages" / f"pkg_{package_id}" / "resume.pdf")
+        if not pdf_path.is_absolute():
+            pdf_path = (ctx.root / pdf_path).resolve()
+
+        cur_cfg = load_user_config()
+        profile, tailored = _load_profile_and_tailored(package_id, pkg, pdf_path, cur_cfg)
+
+        meta_map: dict[str, dict[str, str]] = {}
+        for exp in profile.experiences:
+            for b in exp.bullets:
+                meta_map[b.id] = {
+                    "org": exp.organization,
+                    "role": exp.role,
+                    "period": exp.period,
+                    "original": b.text,
+                }
+
+        enriched = []
+        for item in tailored.get("selected") or []:
+            bid = str(item.get("id") or "")
+            info = meta_map.get(bid, {})
+            enriched.append(
+                {
+                    "id": bid,
+                    "org": info.get("org", "经历要点"),
+                    "role": info.get("role", ""),
+                    "period": info.get("period", ""),
+                    "original": info.get("original", ""),
+                    "rewritten": str(item.get("rewritten") or info.get("original", "")),
+                }
+            )
+        ats_kws = extract_jd_ats_keywords(str(pkg.get("jd_text") or ""), str(pkg.get("title") or ""))
+        ats_cov = compute_ats_coverage(
+            ats_kws,
+            [
+                str(tailored.get("summary") or ""),
+                *(x["rewritten"] for x in enriched),
+                *(s.name for s in profile.skills),
+                *profile.certifications,
+            ],
+        )
+        return {
+            "status": "ok",
+            "package_id": package_id,
+            "template_id": str(tailored.get("template_id") or "executive_classic"),
+            "summary": str(tailored.get("summary") or ""),
+            "selected": enriched,
+            "ats_report": {
+                "must_have": ats_kws["must_have"],
+                "nice_to_have": ats_kws["nice_to_have"],
+                "coverage_pct": ats_cov["coverage_pct"],
+                "hit_keywords": ats_cov["hit_keywords"],
+                "missing_keywords": ats_cov["missing_keywords"],
+                "gap_guidance": ats_cov["gap_guidance"],
+            },
+        }
+
+    @router.post("/api/packages/{package_id}/resume-draft")
+    def api_save_resume_draft(package_id: int, req: dict[str, Any]) -> dict[str, Any]:
+        from ...stage2.pdf_render import (
+            get_resume_templates,
+            load_safe_display_contact,
+            render_single_page_resume_pdf,
+        )
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        pdf_raw = str(pkg.get("resume_pdf_path") or "").strip()
+        pdf_path = Path(pdf_raw) if pdf_raw else (resolved_output / "packages" / f"pkg_{package_id}" / "resume.pdf")
+        if not pdf_path.is_absolute():
+            pdf_path = (ctx.root / pdf_path).resolve()
+
+        cur_cfg = load_user_config()
+        profile, prev_tailored = _load_profile_and_tailored(package_id, pkg, pdf_path, cur_cfg)
+
+        valid_ids = {t["id"] for t in get_resume_templates()}
+        template_id = str(req.get("template_id") or prev_tailored.get("template_id") or "executive_classic").strip()
+        if template_id not in valid_ids:
+            template_id = "executive_classic"
+
+        raw_selected = req.get("selected")
+        if not isinstance(raw_selected, list) or not raw_selected:
+            raise HTTPException(status_code=400, detail="selected bullets must be a non-empty list")
+
+        cleaned_selected = [
+            {"id": str(item.get("id") or "").strip(), "rewritten": str(item.get("rewritten") or "").strip()}
+            for item in raw_selected
+            if isinstance(item, dict) and str(item.get("id") or "").strip() and str(item.get("rewritten") or "").strip()
+        ]
+        if not cleaned_selected:
+            raise HTTPException(status_code=400, detail="At least one non-empty bullet is required")
+
+        summary = str(req.get("summary") if req.get("summary") is not None else prev_tailored.get("summary", "")).strip()
+        tailored_payload = {
+            "summary": summary,
+            "selected": cleaned_selected,
+            "template_id": template_id,
+        }
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        (pdf_path.parent / "tailored.json").write_text(
+            json.dumps(tailored_payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        vault_raw = str(cur_cfg.profile.vault_dir or "./vault").strip()
+        vault_dir = Path(vault_raw)
+        if not vault_dir.is_absolute():
+            vault_dir = (ctx.root / vault_dir).resolve()
+        resume_dir_raw = str(cur_cfg.profile.resume_path or "").strip()
+        fallback_resume_dir = Path(resume_dir_raw) if resume_dir_raw else None
+        contact = load_safe_display_contact(vault_dir, fallback_resume_dir=fallback_resume_dir)
+        meta = render_single_page_resume_pdf(
+            profile=profile,
+            tailored=tailored_payload,
+            job={
+                "company": pkg.get("company", ""),
+                "title": pkg.get("title", ""),
+                "cities": pkg.get("cities", []),
+                "job_type": pkg.get("job_type", ""),
+            },
+            output_pdf_path=pdf_path,
+            contact=contact,
+            template_id=template_id,
+        )
+        return {"status": "ok", "package_id": package_id, "template_id": template_id, "pdf_meta": meta}
+
+    @router.post("/api/packages/{package_id}/rerender")
+    def api_rerender_package(package_id: int, req: dict[str, Any]) -> dict[str, Any]:
+        from ...stage2.pdf_render import (
+            get_resume_templates,
+            load_safe_display_contact,
+            render_single_page_resume_pdf,
+        )
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        valid_ids = {t["id"] for t in get_resume_templates()}
+        template_id = str(req.get("template_id") or "executive_classic").strip()
+        if template_id not in valid_ids:
+            raise HTTPException(status_code=400, detail=f"Unsupported template_id: {template_id}")
+
+        pdf_raw = str(pkg.get("resume_pdf_path") or "").strip()
+        pdf_path = Path(pdf_raw) if pdf_raw else (resolved_output / "packages" / f"pkg_{package_id}" / "resume.pdf")
+        if not pdf_path.is_absolute():
+            pdf_path = (ctx.root / pdf_path).resolve()
+
+        cur_cfg = load_user_config()
+        profile, tailored = _load_profile_and_tailored(package_id, pkg, pdf_path, cur_cfg)
+        tailored["template_id"] = template_id
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        (pdf_path.parent / "tailored.json").write_text(
+            json.dumps(tailored, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        # Keep resume_doc.json in sync so WYSIWYG hot-editor always opens with the newly chosen template!
+        doc_file = pdf_path.parent / "resume_doc.json"
+        if doc_file.is_file():
+            try:
+                existing_doc = json.loads(doc_file.read_text(encoding="utf-8"))
+                if isinstance(existing_doc, dict):
+                    tpl_meta = next((t for t in get_resume_templates() if t["id"] == template_id), None)
+                    style = dict(existing_doc.get("style") or {})
+                    style["templateId"] = template_id
+                    if tpl_meta and tpl_meta.get("accent_hex"):
+                        style["accentColor"] = tpl_meta["accent_hex"]
+                    existing_doc["style"] = style
+                    doc_file.write_text(json.dumps(existing_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+
+        vault_raw = str(cur_cfg.profile.vault_dir or "./vault").strip()
+        vault_dir = Path(vault_raw)
+        if not vault_dir.is_absolute():
+            vault_dir = (ctx.root / vault_dir).resolve()
+        resume_dir_raw = str(cur_cfg.profile.resume_path or "").strip()
+        fallback_resume_dir = Path(resume_dir_raw) if resume_dir_raw else None
+        contact = load_safe_display_contact(vault_dir, fallback_resume_dir=fallback_resume_dir)
+        meta = render_single_page_resume_pdf(
+            profile=profile,
+            tailored=tailored,
+            job={
+                "company": pkg.get("company", ""),
+                "title": pkg.get("title", ""),
+                "cities": pkg.get("cities", []),
+                "job_type": pkg.get("job_type", ""),
+            },
+            output_pdf_path=pdf_path,
+            contact=contact,
+            template_id=template_id,
+        )
+        return {"status": "ok", "package_id": package_id, "template_id": template_id, "pdf_meta": meta}
+
+    @router.get("/api/packages/{package_id}/resume-doc")
+    def api_get_resume_doc(package_id: int, template_id: str | None = None) -> dict[str, Any]:
+        from ...stage2.pdf_render import (
+            get_resume_templates,
+            load_safe_display_contact,
+            normalize_template_id,
+        )
+        from ...stage2.resume_skill import (
+            build_profile_with_ranked_skills,
+            compute_ats_coverage,
+            extract_jd_ats_keywords,
+        )
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        pdf_raw = str(pkg.get("resume_pdf_path") or "").strip()
+        pdf_path = Path(pdf_raw) if pdf_raw else (resolved_output / "packages" / f"pkg_{package_id}" / "resume.pdf")
+        if not pdf_path.is_absolute():
+            pdf_path = (ctx.root / pdf_path).resolve()
+
+        cur_cfg = load_user_config()
+        profile, tailored = _load_profile_and_tailored(package_id, pkg, pdf_path, cur_cfg)
+        jd_text = str(pkg.get("jd_text") or "")
+        job_title = str(pkg.get("title") or "")
+        ranked_profile = build_profile_with_ranked_skills(profile, jd_text, job_title)
+
+        vault_raw = str(cur_cfg.profile.vault_dir or "./vault").strip()
+        vault_dir = Path(vault_raw)
+        if not vault_dir.is_absolute():
+            vault_dir = (ctx.root / vault_dir).resolve()
+        resume_dir_raw = str(cur_cfg.profile.resume_path or "").strip()
+        fallback_resume_dir = Path(resume_dir_raw) if resume_dir_raw else None
+        contact = load_safe_display_contact(vault_dir, fallback_resume_dir=fallback_resume_dir)
+        photo_data_url = str(contact.get("avatar_data_uri") or "").strip()
+
+        doc_file = pdf_path.parent / "resume_doc.json"
+        doc: dict[str, Any] | None = None
+        if doc_file.is_file():
+            try:
+                loaded = json.loads(doc_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict) and isinstance(loaded.get("basic"), dict) and loaded.get("savedByUser") is True:
+                    doc = loaded
+            except (OSError, ValueError):
+                doc = None
+
+        if doc is not None:
+            # Auto-backfill portrait photo if missing in previously saved resume_doc.json
+            if not str(doc["basic"].get("photoDataUrl") or "").strip() and photo_data_url:
+                doc["basic"]["photoDataUrl"] = photo_data_url
+            if template_id:
+                norm_tid = normalize_template_id(template_id)
+                style = dict(doc.get("style") or {})
+                if style.get("templateId") != norm_tid:
+                    tpl_meta = next((t for t in get_resume_templates() if t["id"] == norm_tid), None)
+                    style["templateId"] = norm_tid
+                    if tpl_meta and tpl_meta.get("accent_hex"):
+                        style["accentColor"] = tpl_meta["accent_hex"]
+                    doc["style"] = style
+
+        if doc is None:
+
+            selected_list = [x for x in (tailored.get("selected") or []) if isinstance(x, dict)]
+            selected_map = {str(x.get("id") or ""): str(x.get("rewritten") or "") for x in selected_list}
+            selected_order = {str(x.get("id") or ""): i for i, x in enumerate(selected_list)}
+            internships = []
+            projects = []
+            for exp in ranked_profile.experiences:
+                if selected_map:
+                    matched_bullets = [
+                        {
+                            "id": b.id,
+                            "original": b.text,
+                            "text": selected_map[b.id],
+                            "_ord": selected_order.get(b.id, 999),
+                        }
+                        for b in exp.bullets
+                        if b.id in selected_map
+                    ]
+                    matched_bullets.sort(key=lambda item: item["_ord"])
+                    bullets = [
+                        {"id": item["id"], "original": item["original"], "text": item["text"]}
+                        for item in matched_bullets
+                    ]
+                else:
+                    bullets = [{"id": b.id, "original": b.text, "text": b.text} for b in exp.bullets[:3]]
+                if not bullets:
+                    continue
+                entry = {
+                    "id": exp.id,
+                    "org": exp.organization,
+                    "role": exp.role,
+                    "period": exp.period,
+                    "bullets": bullets,
+                }
+                if exp.category == "internship":
+                    internships.append(entry)
+                else:
+                    projects.append(entry)
+
+            from ...stage2.pdf_render import _build_tag_pills
+
+            tag_pills = _build_tag_pills(ranked_profile, contact)
+            edu = ranked_profile.education
+            cities = pkg.get("cities") or []
+            city_str = " / ".join(cities[:2]) if isinstance(cities, list) and cities else (contact.get("location") or "中国")
+            doc = {
+                "basic": {
+                    "name": contact.get("name") or "求职者",
+                    "targetRole": job_title or "求职意向岗位",
+                    "companyTarget": str(pkg.get("company") or ""),
+                    "location": contact.get("location") or city_str,
+                    "phone": contact.get("phone") or "",
+                    "email": contact.get("email") or "",
+                    "politicalStatus": contact.get("political_status") or "",
+                    "status": f"{edu.graduation_year}届{edu.degree}学历（{edu.period}）" if edu.graduation_year else "",
+                    "photoDataUrl": photo_data_url,
+                    "tagPills": tag_pills,
+                },
+                "education": [
+                    {
+                        "id": "edu_1",
+                        "school": edu.school,
+                        "college": edu.college,
+                        "major": edu.major,
+                        "degree": edu.degree,
+                        "period": edu.period,
+                        "courses": "、".join(edu.core_courses) if edu.core_courses else "",
+                    }
+                ],
+                "internships": internships,
+                "projects": projects,
+                "skills": [
+                    {"id": f"sk_{i+1}", "category": s.category or "专业技能", "name": s.name, "level": s.level}
+                    for i, s in enumerate(ranked_profile.skills)
+                ],
+                "certifications": list(ranked_profile.certifications),
+                "summary": str(tailored.get("summary") or ""),
+                "customSections": [],
+                "style": {
+                    "templateId": normalize_template_id(template_id or str(tailored.get("template_id") or "obsidian_column")),
+                    "accentColor": next(
+                        (
+                            t["accent_hex"]
+                            for t in get_resume_templates()
+                            if t["id"] == normalize_template_id(template_id or str(tailored.get("template_id") or "obsidian_column"))
+                        ),
+                        "#1B2430",
+                    ),
+                    "fontFamily": "sans",
+                    "fontSize": 11,
+                    "lineHeight": 1.48,
+                    "sectionGap": 14,
+                    "pagePadding": 28,
+                },
+                "modules": [
+                    {"id": "education", "label": "教育背景", "visible": True},
+                    {"id": "internships", "label": "实习经历", "visible": bool(internships)},
+                    {"id": "projects", "label": "项目与实训", "visible": bool(projects)},
+                    {"id": "skills", "label": "专业技能", "visible": True},
+                    {"id": "certifications", "label": "资格证书", "visible": bool(ranked_profile.certifications)},
+                    {"id": "summary", "label": "自我定位", "visible": False},
+                ],
+            }
+
+        ats_kws = extract_jd_ats_keywords(jd_text, job_title)
+        all_texts = [
+            str(doc.get("summary") or ""),
+            *(
+                str(b.get("text") or "")
+                for sec in ("internships", "projects")
+                for exp in (doc.get(sec) or [])
+                for b in (exp.get("bullets") or [])
+            ),
+            *(str(s.get("name") or "") for s in (doc.get("skills") or [])),
+            *(str(c) for c in (doc.get("certifications") or [])),
+        ]
+        ats_cov = compute_ats_coverage(ats_kws, all_texts)
+        return {
+            "status": "ok",
+            "package_id": package_id,
+            "doc": doc,
+            "ats_report": {
+                "must_have": ats_kws["must_have"],
+                "nice_to_have": ats_kws["nice_to_have"],
+                "coverage_pct": ats_cov["coverage_pct"],
+                "hit_keywords": ats_cov["hit_keywords"],
+                "missing_keywords": ats_cov["missing_keywords"],
+                "gap_guidance": ats_cov["gap_guidance"],
+            },
+        }
+
+    @router.post("/api/packages/{package_id}/resume-doc")
+    def api_save_resume_doc(package_id: int, req: dict[str, Any]) -> dict[str, Any]:
+        from ...stage2.pdf_render import normalize_template_id, render_html_to_pdf_file
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        doc = req.get("doc")
+        rendered_html = str(req.get("rendered_html") or "").strip()
+        if not isinstance(doc, dict) or not rendered_html:
+            raise HTTPException(status_code=400, detail="doc and rendered_html are required")
+
+        pdf_raw = str(pkg.get("resume_pdf_path") or "").strip()
+        pdf_path = Path(pdf_raw) if pdf_raw else (resolved_output / "packages" / f"pkg_{package_id}" / "resume.pdf")
+        if not pdf_path.is_absolute():
+            pdf_path = (ctx.root / pdf_path).resolve()
+
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        doc_to_save = {**doc, "savedByUser": True}
+        (pdf_path.parent / "resume_doc.json").write_text(
+            json.dumps(doc_to_save, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        style = doc.get("style") or {}
+        template_id = normalize_template_id(str(style.get("templateId") or "obsidian_column"))
+        # Keep tailored.json in sync for compatibility with batch/template tools
+        flat_bullets = [
+            {"id": str(b.get("id") or f"b_{i}"), "rewritten": str(b.get("text") or "")}
+            for sec in ("internships", "projects")
+            for exp in (doc.get(sec) or [])
+            for i, b in enumerate(exp.get("bullets") or [])
+            if str(b.get("text") or "").strip()
+        ]
+        (pdf_path.parent / "tailored.json").write_text(
+            json.dumps(
+                {
+                    "summary": str(doc.get("summary") or ""),
+                    "selected": flat_bullets,
+                    "template_id": template_id,
+                    "source": "user_saved",
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        meta = render_html_to_pdf_file(rendered_html, pdf_path, template_id=template_id)
+        return {"status": "ok", "package_id": package_id, "template_id": template_id, "pdf_meta": meta}
+
+    @router.post("/api/packages/{package_id}/polish-bullet")
+    def api_polish_resume_bullet(package_id: int, req: dict[str, Any]) -> dict[str, Any]:
+        from ...llm import build_llm_provider
+        from ...stage2.resume_skill import polish_single_bullet_with_skill
+
+        pkg = db.get_package_detail(package_id)
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Package not found")
+
+        original_text = str(req.get("original") or req.get("rewritten") or "").strip()
+        current_text = str(req.get("rewritten") or original_text).strip()
+        if not current_text:
+            raise HTTPException(status_code=400, detail="rewritten bullet text is required")
+
+        cur_cfg = load_user_config()
+        try:
+            llm = build_llm_provider(cur_cfg)
+            res = polish_single_bullet_with_skill(
+                llm,
+                original_text=original_text,
+                current_text=current_text,
+                job={
+                    "company": pkg.get("company", ""),
+                    "title": pkg.get("title", ""),
+                    "job_type": pkg.get("job_type", ""),
+                    "jd_text": pkg.get("jd_text", ""),
+                },
+                model_override=cur_cfg.llm.default_model or None,
+            )
+            return {"status": "ok", "package_id": package_id, **res}
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"AI 润色调用失败（请检查模型 Key 与网络）: {exc}") from exc
+
+    @router.get("/api/outreach/candidates")
+    def api_outreach_candidates(daily_cap: int = 25) -> dict[str, Any]:
+        from ...stage4.hr_outreach import list_outreach_candidates
+
+        bounded_cap = max(1, min(60, int(daily_cap)))
+        cur_cfg = load_user_config()
+        return list_outreach_candidates(
+            db,
+            major=cur_cfg.profile.major,
+            grad_year=cur_cfg.profile.graduation_year,
+            daily_cap=bounded_cap,
+        )
+
+    @router.post("/api/outreach/execute")
+    def api_outreach_execute(req: dict[str, Any]) -> dict[str, Any]:
+        from ...stage4.hr_outreach import execute_outreach_batch
+
+        items = req.get("items") or []
+        if not isinstance(items, list):
+            raise HTTPException(status_code=400, detail="items must be a list")
+        cdp_port = int(req.get("cdp_port") or 9222)
+        daily_cap = max(1, min(50, int(req.get("daily_cap") or 25)))
+        send_resume = bool(req.get("send_resume_when_allowed", True))
+        return execute_outreach_batch(
+            db,
+            items=items,
+            cdp_url=f"http://127.0.0.1:{cdp_port}",
+            send_resume_when_allowed=send_resume,
+            daily_cap=daily_cap,
+        )
+
     return router

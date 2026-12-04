@@ -17,6 +17,202 @@ from ..master import MasterBullet, MasterExperience, MasterProfile
 # 297mm at 96 DPI ~= 1122.5px; allow 1118px budget inside .resume-page so zero clipping occurs.
 _A4_MAX_SCROLL_HEIGHT_PX = 1118
 
+RESUME_TEMPLATES: list[dict[str, str]] = [
+    {
+        "id": "obsidian_column",
+        "name": "曜石双栏（侧栏结构）",
+        "tagline": "左暗黑信息侧栏 × 右白编号主栏 · 视觉冲击力强",
+        "best_for": "互联网、管培生、财务BP、产品/运营、数据分析及现代成长型企业岗位",
+        "style_note": "30% 深色左侧栏承载照片/姓名/联系方式/证书 + 70% 右侧编号模块（01/02/03），层次鲜明",
+        "accent_hex": "#1B2430",
+        "layout": "two_column_left_dark",
+    },
+    {
+        "id": "executive_classic",
+        "name": "经典商务（单栏结构）",
+        "tagline": "顶栏饰条 × 左侧色柱 · 严谨稳重 · 四大/央国企首选",
+        "best_for": "金融、审计、四大/八大事务所、央国企、银行及传统财会职能岗位",
+        "style_note": "标准单栏自上而下排布，右上角证件照 + 左侧标题色柱，HR 扫读零门槛",
+        "accent_hex": "#1A365D",
+        "layout": "single_column_classic",
+    },
+    {
+        "id": "banner_modern",
+        "name": "通栏名片（科技时间轴）",
+        "tagline": "全幅深色通栏抬头 × 左侧时间轴竖线 · 极客清爽",
+        "best_for": "软件研发、ERP/数字化实施、AI 应用、科技大厂与新能源制造技术岗",
+        "style_note": "顶部通栏色块名片抬头 + 经历左侧时间轴圆点连线 + 技能矩阵卡，现代感十足",
+        "accent_hex": "#1D4ED8",
+        "layout": "top_banner_timeline",
+    },
+    {
+        "id": "editorial_academic",
+        "name": "学术极简（居中衬线）",
+        "tagline": "Harvard/RenderCV 居中衬线排版 × 极简细横线",
+        "best_for": "研究院、管理咨询、券商投行、高校教研、硕博申请及高专业壁垒岗位",
+        "style_note": "衬线字体 + 居中正式抬头 + 纯细横线章节分隔，无冗余色块，突出教育与深度经历",
+        "accent_hex": "#374151",
+        "layout": "centered_serif_editorial",
+    },
+]
+
+_LEGACY_TEMPLATE_ALIASES: dict[str, str] = {
+    "modern_tech": "banner_modern",
+    "compact_two_col": "obsidian_column",
+    "academic_research": "editorial_academic",
+}
+
+
+def normalize_template_id(template_id: str | None) -> str:
+    tid = (template_id or "executive_classic").strip().lower()
+    tid = _LEGACY_TEMPLATE_ALIASES.get(tid, tid)
+    valid = {t["id"] for t in RESUME_TEMPLATES}
+    return tid if tid in valid else "executive_classic"
+
+
+def get_resume_templates() -> list[dict[str, str]]:
+    """Return catalog of all supported A4 resume templates with guidance metadata."""
+    return [dict(item) for item in RESUME_TEMPLATES]
+
+
+def _template_css_override(template_id: str) -> str:
+    tid = normalize_template_id(template_id)
+    if tid == "obsidian_column":
+        return """
+  /* Template: obsidian_column (purpose-built 2-column dark sidebar + white main) */
+  .resume-page { padding: 0 !important; width: 210mm !important; min-height: 294mm !important; overflow: hidden !important; }
+  .obsidian-layout { display: grid; grid-template-columns: 58mm minmax(0, 1fr); width: 210mm; min-height: 294mm; }
+  .obsidian-sidebar {
+    background: #1B2430;
+    color: #F8FAFC;
+    padding: 9mm 5.5mm 8mm 5.5mm;
+    display: flex;
+    flex-direction: column;
+    gap: 3.5mm;
+    overflow: hidden;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .obs-cv-label { font-size: 8.5px; letter-spacing: 0.22em; color: #94A3B8; text-transform: uppercase; }
+  .obsidian-sidebar .photo-box {
+    align-self: center;
+    width: 30mm !important;
+    height: 40mm !important;
+    border-radius: 4px !important;
+    border: 2px solid rgba(255, 255, 255, 0.22) !important;
+    margin: 0 !important;
+  }
+  .obs-name { font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.04em; line-height: 1.2; }
+  .obs-intent {
+    margin-top: 1.2mm;
+    font-size: 10px;
+    line-height: 1.45;
+    color: #CBD5E1;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 5px;
+    padding: 1.4mm 2.2mm;
+  }
+  .obs-divider { height: 1px; background: rgba(255, 255, 255, 0.14); margin: 0.5mm 0; }
+  .obs-section-label { font-size: 8.5px; letter-spacing: 0.16em; color: #94A3B8; text-transform: uppercase; margin-bottom: 1mm; }
+  .obs-contact-list { display: flex; flex-direction: column; gap: 2mm; }
+  .obs-contact-list .contact-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    font-size: 9.6px !important;
+    line-height: 1.4 !important;
+    color: #E2E8F0 !important;
+    word-break: break-all;
+  }
+  .obs-contact-list .contact-item svg { fill: #94A3B8 !important; width: 11px; height: 11px; flex-shrink: 0; margin-top: 2px; }
+  .obs-pills { display: flex; flex-direction: column; gap: 1.4mm; }
+  .obs-pills .tag-pill {
+    display: block;
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #E2E8F0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 4px !important;
+    font-size: 9px !important;
+    line-height: 1.35 !important;
+    padding: 1mm 2mm !important;
+    white-space: normal !important;
+  }
+  .obsidian-main {
+    min-width: 0;
+    padding: 8mm 8.5mm 7mm 7.5mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    background: #FFFFFF;
+  }
+  .obsidian-main .section { margin-bottom: 2.8mm !important; min-width: 0; }
+  .obsidian-main .section-title-wrap {
+    border-bottom: 1.2px solid #E2E8F0 !important;
+    padding-bottom: 1.2mm !important;
+    margin-bottom: 1.8mm !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .obsidian-main .section-title { color: #0F172A !important; font-size: 12.5px !important; }
+  .obsidian-main .section-title .bar { width: 5px !important; height: 12px !important; border-radius: 2px !important; background: #1B2430 !important; }
+  .obsidian-main .section-subtitle { font-size: 8.5px !important; color: #94A3B8 !important; white-space: nowrap; }
+  .obsidian-main .edu-row { flex-wrap: wrap !important; gap: 1mm 3mm !important; font-size: 10.2px !important; }
+  .obsidian-main .edu-school, .obsidian-main .edu-major, .obsidian-main .edu-time { white-space: normal !important; }
+  .obsidian-main .exp-header { flex-wrap: wrap !important; gap: 1mm 3mm !important; }
+  .obsidian-main .exp-title-group { flex-wrap: wrap !important; min-width: 0 !important; }
+  .obsidian-main .exp-org { font-size: 11px !important; color: #0F172A !important; }
+  .obsidian-main .exp-role { font-size: 10px !important; color: #1B2430 !important; }
+  .obsidian-main .exp-date { font-size: 9.5px !important; white-space: nowrap; }
+  .obsidian-main .bullet-list li { font-size: 9.8px !important; line-height: 1.42 !important; overflow-wrap: break-word; }
+  .obsidian-main .bullet-list li::before { color: #1B2430 !important; }
+  .obsidian-main .skills-box { background: #F8FAFC !important; border: 1px solid #E2E8F0 !important; padding: 2mm 2.8mm !important; }
+  .obsidian-main .skill-line { font-size: 9.6px !important; line-height: 1.42 !important; }
+  .obsidian-main .skill-label { width: 88px !important; color: #0F172A !important; }
+  .obsidian-main .skill-desc { min-width: 0 !important; overflow-wrap: break-word; }
+"""
+    if tid == "banner_modern":
+        return """
+  /* Template: banner_modern (full-bleed top banner + timeline rail) */
+  .top-stripe { display: none !important; }
+  .resume-page { padding: 0 0 8mm 0 !important; }
+  .header { background: linear-gradient(135deg, #0F172A 0%, #1D4ED8 100%) !important; color: #FFFFFF !important; padding: 8.5mm 13mm 7.5mm 13mm !important; margin-bottom: 4mm !important; border-bottom: none !important; }
+  .candidate-name { color: #FFFFFF !important; letter-spacing: -0.01em; }
+  .job-intent-badge { background: rgba(255,255,255,0.16) !important; color: #FFFFFF !important; border-color: rgba(255,255,255,0.28) !important; }
+  .tag-pill { background: rgba(255,255,255,0.1) !important; color: #E2E8F0 !important; border-color: rgba(255,255,255,0.2) !important; }
+  .contact-item { color: #E2E8F0 !important; }
+  .contact-item svg { fill: #93C5FD !important; }
+  .photo-box { border: 2px solid rgba(255,255,255,0.35) !important; }
+  .section { padding: 0 13mm !important; }
+  .section-title { color: #0F172A !important; }
+  .section-title .bar { background: #1D4ED8 !important; width: 4px !important; border-radius: 2px !important; }
+  .section-title-wrap { border-bottom: 1.5px solid #DBEAFE !important; }
+  .exp-item { border-left: 2px solid #DBEAFE !important; padding-left: 3.5mm !important; margin-left: 1mm !important; }
+  .exp-role { color: #1D4ED8 !important; }
+  .skills-box { background: #F8FAFC !important; border: 1px solid #E2E8F0 !important; border-left: 3px solid #1D4ED8 !important; }
+"""
+    if tid == "editorial_academic":
+        return """
+  /* Template: editorial_academic (centered serif editorial) */
+  body { font-family: "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif !important; color: #1F2937 !important; }
+  .top-stripe { display: none !important; }
+  .header { flex-direction: column !important; align-items: center !important; text-align: center !important; border-bottom: 1.5px solid #1F2937 !important; padding-bottom: 3.5mm !important; gap: 2mm !important; }
+  .header-left { display: flex !important; flex-direction: column !important; align-items: center !important; }
+  .name-row, .tags-row, .contact-grid { justify-content: center !important; }
+  .photo-box { display: none !important; }
+  .candidate-name { color: #111827 !important; font-weight: 700 !important; letter-spacing: 0.08em; }
+  .job-intent-badge { background: transparent !important; color: #374151 !important; border: none !important; font-weight: 600 !important; }
+  .tag-pill { background: transparent !important; border-color: #D1D5DB !important; color: #374151 !important; border-radius: 2px !important; }
+  .section-title { color: #111827 !important; letter-spacing: 0.06em; }
+  .section-title .bar { display: none !important; }
+  .section-title-wrap { border-bottom: 1px solid #1F2937 !important; }
+  .exp-org, .edu-school, .skill-label { color: #111827 !important; }
+  .skills-box { background: transparent !important; border: none !important; padding: 0 !important; }
+"""
+    return ""
+
 _SVG_PHONE = (
     '<svg viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 '
     '011.02-.24 11.72 11.72 0 003.68.59 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5'
@@ -300,6 +496,7 @@ def render_resume_html(
     contact: dict[str, str] | None = None,
     compact_level: int = 0,
     intern_availability: str = "",
+    template_id: str = "executive_classic",
 ) -> str:
     """Build single-page A4 HTML faithfully modeled on user's navy-blue resume template."""
     c = contact or load_safe_display_contact(None)
@@ -791,10 +988,59 @@ def render_resume_html(
   .skill-desc strong {{
     color: #1a365d;
   }}
+{_template_css_override(template_id)}
 </style>
 </head>
 <body>
 <div class="resume-page">
+{f'''
+  <div class="obsidian-layout">
+    <aside class="obsidian-sidebar">
+      <div class="obs-cv-label">CURRICULUM VITAE</div>
+      {photo_html}
+      <div>
+        <div class="obs-name">{esc(c['name'])}</div>
+        <div class="obs-intent">求职意向：{esc(job_title)}{company_span}</div>
+      </div>
+      <div class="obs-divider"></div>
+      <div>
+        <div class="obs-section-label">CONTACT</div>
+        <div class="obs-contact-list">{"".join(contact_items)}</div>
+      </div>
+      <div class="obs-divider"></div>
+      <div>
+        <div class="obs-section-label">HIGHLIGHTS</div>
+        <div class="obs-pills">{pills_html}</div>
+      </div>
+    </aside>
+    <main class="obsidian-main">
+      <div class="section">
+        <div class="section-title-wrap">
+          <div class="section-title"><span class="bar"></span><span>01 教育背景</span></div>
+          <span class="section-subtitle">EDUCATION</span>
+        </div>
+        <div class="edu-row">
+          <span class="edu-school">{esc(edu.school)}（{esc(edu.college.replace('（', ' / ').replace('）', ''))}）</span>
+          <span class="edu-major">{esc(edu.major)}（{esc(edu.degree.replace('（', ' / ').replace('）', ''))}）</span>
+          <span class="edu-time">{esc(edu.period)}</span>
+        </div>
+        <div class="edu-details">
+          {f'<p><span class="label">专业资格证书：</span>{certs_formatted}</p>' if certs_formatted else ''}
+          {f'<p><span class="label">主修核心课程：</span>{esc(edu_courses)}</p>' if edu_courses else ''}
+        </div>
+      </div>
+      {intern_section_html}
+      {proj_section_html}
+      <div class="section" style="margin-bottom: 0;">
+        <div class="section-title-wrap">
+          <div class="section-title"><span class="bar"></span><span>专业技能与综合素养</span></div>
+          <span class="section-subtitle">SKILLS</span>
+        </div>
+        <div class="skills-box">{skills_rows_html}</div>
+      </div>
+    </main>
+  </div>
+''' if normalize_template_id(template_id) == 'obsidian_column' else f'''
   <div class="top-stripe"></div>
 
   <div class="header">
@@ -835,6 +1081,7 @@ def render_resume_html(
     </div>
     <div class="skills-box">{skills_rows_html}</div>
   </div>
+'''}
 </div>
 </body>
 </html>
@@ -867,6 +1114,29 @@ def _html_to_pdf_bytes(html_text: str) -> bytes:
     return pdf_bytes
 
 
+def render_html_to_pdf_file(
+    html_text: str,
+    output_pdf_path: Path,
+    *,
+    template_id: str = "obsidian_column",
+) -> dict[str, Any]:
+    """Print pixel-identical WYSIWYG HTML directly to A4 PDF and save alongside resume.html."""
+    output_pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_bytes, scroll_height = _html_to_pdf_bytes_and_height(html_text)
+    output_pdf_path.write_bytes(pdf_bytes)
+    output_pdf_path.with_suffix(".html").write_text(html_text, encoding="utf-8")
+    reader = PdfReader(str(output_pdf_path))
+    page_count = len(reader.pages)
+    text_len = len((reader.pages[0].extract_text() or "").strip()) if page_count >= 1 else 0
+    return {
+        "pdf_path": str(output_pdf_path),
+        "template_id": normalize_template_id(template_id),
+        "page_count": page_count,
+        "extracted_text_chars": text_len,
+        "scroll_height_px": round(scroll_height, 1),
+    }
+
+
 def render_single_page_resume_pdf(
     *,
     profile: MasterProfile,
@@ -875,6 +1145,7 @@ def render_single_page_resume_pdf(
     output_pdf_path: Path,
     contact: dict[str, str] | None = None,
     intern_availability: str = "",
+    template_id: str = "executive_classic",
 ) -> dict[str, Any]:
     """Render HTML resume to A4 PDF and enforce exact 1-page + unclipped + selectable Chinese text."""
     output_pdf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -898,6 +1169,7 @@ def render_single_page_resume_pdf(
             contact=contact,
             compact_level=compact_level,
             intern_availability=intern_availability,
+            template_id=template_id,
         )
         pdf_bytes, scroll_height = _html_to_pdf_bytes_and_height(html_text)
         output_pdf_path.write_bytes(pdf_bytes)
@@ -915,6 +1187,7 @@ def render_single_page_resume_pdf(
 
     return {
         "pdf_path": str(output_pdf_path),
+        "template_id": template_id,
         "page_count": page_count,
         "extracted_text_chars": text_len,
         "compact_attempts": compact_used,

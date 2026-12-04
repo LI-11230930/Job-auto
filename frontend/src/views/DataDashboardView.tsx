@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, ShieldCheck, Trash2, RefreshCw, ExternalLink, BarChart3, ChevronDown, ChevronUp } from 'lucide-react'
+import { Search, ShieldCheck, Trash2, RefreshCw, ExternalLink, BarChart3, ChevronDown, ChevronUp, Radar } from 'lucide-react'
 import { graphic, type EChartsCoreOption } from 'echarts/core'
 import { api, type DashboardJobItem, type JobsDashboardResponse } from '../lib/api'
 import { cn, formatShortDate } from '../lib/utils'
@@ -35,6 +35,7 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
   const [query, setQuery] = useState('')
   const [onlyCustom, setOnlyCustom] = useState(false)
   const [selectedJob, setSelectedJob] = useState<DashboardJobItem | null>(null)
+  const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({})
   const [showTrendDrawer, setShowTrendDrawer] = useState(false)
 
   const isDark = theme === 'dark'
@@ -118,6 +119,52 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
   }, [data, gridLine, isDark, textColor, tooltipBg, chartAccent])
 
   const sources = data?.breakdowns.by_source ?? []
+
+  const companyGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        company: string
+        logoUrl?: string
+        riskLevel?: string
+        topScore: number
+        cities: string[]
+        sources: string[]
+        jobs: DashboardJobItem[]
+      }
+    >()
+    for (const job of data?.jobs ?? []) {
+      const key = (job.company || '未知企业').trim()
+      const existing = map.get(key)
+      if (!existing) {
+        map.set(key, {
+          company: key,
+          logoUrl: job.company_logo_url,
+          riskLevel: job.company_check?.risk_level,
+          topScore: job.custom_score,
+          cities: [...(job.cities ?? [])],
+          sources: job.source_label ? [job.source_label] : [],
+          jobs: [job],
+        })
+      } else {
+        existing.jobs.push(job)
+        if (job.custom_score > existing.topScore) existing.topScore = job.custom_score
+        if (!existing.logoUrl && job.company_logo_url) existing.logoUrl = job.company_logo_url
+        for (const c of job.cities ?? []) {
+          if (c && !existing.cities.includes(c)) existing.cities.push(c)
+        }
+        if (job.source_label && !existing.sources.includes(job.source_label)) {
+          existing.sources.push(job.source_label)
+        }
+      }
+    }
+    return Array.from(map.values())
+  }, [data?.jobs])
+
+  const activeSourceLabel =
+    source === 'all' ? '全部来源' : sources.find((s) => s.key === source)?.label || source
+  const activeStatusLabel = status === 'active' ? '在招' : status === 'expired' ? '过期' : '全部状态'
+  const activeTypeLabel = jobType === 'all' ? '全部批次' : jobType
   const summary = data?.summary
 
   return (
@@ -180,6 +227,32 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
             >
               <Trash2 className="h-3.5 w-3.5" />
               清理过期岗
+            </Button>
+            <Button
+              variant="signal"
+              size="xs"
+              disabled={busyAction !== null}
+              title="独立运行迁入的校招采集源（腾讯/网易/GiveMeOC）+ 全部内置公开源 + 自动检测本地 CSV/校招表/Edge 9222 标签页"
+              onClick={async () => {
+                setBusyAction('sync_all')
+                onToast('正在启动全源自动检测与深度采岗（含原校招站点独立采集源）...', 'info')
+                try {
+                  const res = await api.triggerSyncAllSources()
+                  const srcCount = res.detected_sources?.length ?? res.sources_count ?? 0
+                  onToast(
+                    `全源采岗完成：检测到 ${srcCount} 个数据源，新增 ${res.total_inserted} 岗、更新 ${res.total_updated} 岗`,
+                    'ok',
+                  )
+                  await loadData()
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : '全源采岗失败', 'error')
+                } finally {
+                  setBusyAction(null)
+                }
+              }}
+            >
+              <Radar className={cn('h-3.5 w-3.5', busyAction === 'sync_all' && 'animate-spin')} />
+              {busyAction === 'sync_all' ? '全源采岗中...' : '全源深度采岗'}
             </Button>
             <Button variant="secondary" size="xs" onClick={() => void loadData()}>
               <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
@@ -287,7 +360,18 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
 
         {showTrendDrawer && (
           <div className="border-t border-[var(--border-subtle)] pt-3">
-            <EChartBox option={trendOption} height={130} />
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+              <span>
+                趋势联动范围：<strong className="text-[var(--text-primary)]">{activeSourceLabel}</strong> ·{' '}
+                <strong className="text-[var(--text-primary)]">{activeTypeLabel}</strong> ·{' '}
+                <strong className="text-[var(--text-primary)]">{activeStatusLabel}</strong>
+              </span>
+              <span className="font-mono-num">
+                近 {(data?.breakdowns.daily_trend ?? []).length} 个采岗日共{' '}
+                {(data?.breakdowns.daily_trend ?? []).reduce((acc, d) => acc + d.count, 0)} 岗
+              </span>
+            </div>
+            <EChartBox option={trendOption} height={135} />
           </div>
         )}
       </section>
@@ -302,54 +386,111 @@ export function DataDashboardView({ onToast, theme }: DataDashboardViewProps) {
             <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--text-muted)]">
               正在检索全库情报流...
             </div>
-          ) : (data?.jobs ?? []).length === 0 ? (
+          ) : companyGroups.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--text-muted)]">
               暂无符合当前光谱过滤条件的岗位
             </div>
           ) : (
-            (data?.jobs ?? []).map((job) => {
-              const active = selectedJob?.id === job.id
-              const risk = job.company_check?.risk_level
+            companyGroups.map((group) => {
+              const isExpanded = Boolean(expandedCompanies[group.company])
+              const containsSelected = group.jobs.some((j) => j.id === selectedJob?.id)
+              const risk = group.riskLevel
               return (
                 <div
-                  key={job.id}
-                  onClick={() => setSelectedJob(job)}
+                  key={group.company}
                   className={cn(
-                    'grid grid-cols-[1.5fr_1fr_auto_88px] items-center gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer',
-                    active
-                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                    'shrink-0 overflow-hidden rounded-xl border transition-colors',
+                    containsSelected || isExpanded
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]/55'
                       : 'border-transparent bg-[var(--bg-surface-2)]/70 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]',
                   )}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <CompanyAvatar name={job.company} logoUrl={job.company_logo_url} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                          {job.company}
-                        </span>
-                        {risk === 'pass' && <span className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0" />}
-                        {risk === 'warning' && <span className="h-1.5 w-1.5 rounded-full bg-[var(--amber)] shrink-0" />}
-                        {risk === 'severe' && <span className="h-1.5 w-1.5 rounded-full bg-[var(--rose)] shrink-0" />}
+                  {/* Collapsed Company Summary Row */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpandedCompanies((prev) => ({ ...prev, [group.company]: !prev[group.company] }))
+                      setSelectedJob(group.jobs[0])
+                    }}
+                    className="grid w-full cursor-pointer grid-cols-[1.6fr_0.9fr_auto_96px] items-center gap-3 px-3.5 py-2.5 text-left"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CompanyAvatar name={group.company} logoUrl={group.logoUrl} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {group.company}
+                          </span>
+                          {risk === 'pass' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--emerald)]" />}
+                          {risk === 'warning' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--amber)]" />}
+                          {risk === 'severe' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--rose)]" />}
+                          <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono-num text-[10.5px] font-semibold text-[var(--accent)]">
+                            {group.jobs.length} 岗
+                          </span>
+                        </div>
+                        <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
+                          {group.jobs.length === 1
+                            ? group.jobs[0].title
+                            : `点击展开查看 ${group.jobs.length} 个在招/关联岗位（含 ${group.jobs[0].title} 等）`}
+                        </div>
                       </div>
-                      <div className="truncate text-[12px] text-[var(--text-secondary)]">{job.title}</div>
                     </div>
-                  </div>
-                  <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                    {job.cities?.slice(0, 2).join('、') || '全国'}
-                  </div>
-                  <Badge tone="neutral">{job.source_label}</Badge>
-                  <div className="flex items-center justify-end gap-2">
-                    <span className="font-mono-num text-[12.5px] font-semibold text-[var(--text-primary)]">
-                      {job.custom_score}
-                    </span>
-                    <div className="h-1.5 w-10 overflow-hidden rounded-full bg-[var(--bg-surface-3)]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--emerald)]"
-                        style={{ width: `${Math.min(100, Math.max(8, job.custom_score))}%` }}
-                      />
+                    <div className="truncate text-[12px] text-[var(--text-secondary)]">
+                      {group.cities.slice(0, 2).join('、') || '全国'}
                     </div>
-                  </div>
+                    <Badge tone="neutral">{group.sources[0] || '多源'}</Badge>
+                    <div className="flex items-center justify-end gap-2">
+                      <span className="font-mono-num text-[12.5px] font-semibold text-[var(--text-primary)]">
+                        {group.topScore}
+                      </span>
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4 text-[var(--accent)]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
+                      )}
+                    </div>
+                  </button>
+
+                  {/* Expanded Concrete Job List under this Company */}
+                  {isExpanded && (
+                    <div className="space-y-1 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2">
+                      {group.jobs.map((job) => {
+                        const active = selectedJob?.id === job.id
+                        return (
+                          <div
+                            key={job.id}
+                            onClick={() => setSelectedJob(job)}
+                            className={cn(
+                              'grid cursor-pointer grid-cols-[1.5fr_0.9fr_auto_74px] items-center gap-2.5 rounded-lg border px-3 py-2 text-[12px] transition-colors',
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
+                                : 'border-transparent bg-[var(--bg-surface-1)] hover:border-[var(--border-subtle)]',
+                            )}
+                          >
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate text-[var(--text-primary)]">{job.title}</span>
+                              <Badge tone="signal">{job.job_type}</Badge>
+                            </div>
+                            <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
+                              {job.cities?.slice(0, 2).join('、') || '全国'}
+                            </div>
+                            <Badge tone="neutral">{job.source_label}</Badge>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <span className="font-mono-num text-[12px] font-semibold text-[var(--text-primary)]">
+                                {job.custom_score}
+                              </span>
+                              <div className="h-1.5 w-8 overflow-hidden rounded-full bg-[var(--bg-surface-3)]">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--emerald)]"
+                                  style={{ width: `${Math.min(100, Math.max(8, job.custom_score))}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               )
             })

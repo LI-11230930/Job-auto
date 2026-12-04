@@ -5,11 +5,14 @@ contextBridge.exposeInMainWorld('jobAutoDesktop', {
   platform: process.platform,
   electronVersion: process.versions.electron || null,
   getCachedSnapshot: () => ipcRenderer.invoke('desktop:get-cached-snapshot'),
+  getSplashTheme: () => ipcRenderer.invoke('desktop:get-splash-theme'),
+  setSplashTheme: (payload) => ipcRenderer.invoke('desktop:set-splash-theme', payload),
   retrySidecar: () => ipcRenderer.invoke('desktop:retry-sidecar'),
   openLogs: () => ipcRenderer.invoke('desktop:open-logs'),
   openOfflineProgress: () => ipcRenderer.invoke('desktop:open-offline-progress'),
   checkUpdates: () => ipcRenderer.invoke('desktop:check-updates'),
   windowAction: (action) => ipcRenderer.invoke('desktop:window-action', action),
+  getClosePreference: () => ipcRenderer.invoke('desktop:get-close-pref'),
   setClosePreference: (pref) => ipcRenderer.invoke('desktop:set-close-pref', pref),
   onCloseConfirmRequested: (handler) => {
     if (typeof handler !== 'function') return () => {};

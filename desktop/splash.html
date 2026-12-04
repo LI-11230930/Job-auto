@@ -3,225 +3,289 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Job-auto · 启动中</title>
+<title>下一站 · NextStop</title>
 <style>
   :root {
-    --charcoal: #18181b;
-    --graphite: #27272a;
-    --gold: #b45309;
-    --gold-bright: #f59e0b;
-    --gold-soft: #fffbeb;
-    --bg: #f7f8fa;
-    --ink: #111827;
-    --muted: #6b7280;
-    --border: #e5e7eb;
+    --splash-bg-start: #F8FAFC;
+    --splash-bg-end: #E8EFF8;
+    --splash-accent: #1E5FE8;
+    --splash-fg: #0F172A;
+    --splash-muted: #64748B;
+    --splash-pill-bg: rgba(15, 23, 42, 0.045);
+    --splash-pill-border: rgba(15, 23, 42, 0.1);
+    --splash-hairline: rgba(15, 23, 42, 0.08);
+    --splash-diag-bg: rgba(255, 255, 255, 0.92);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
-    background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.08) 0%, var(--bg) 52%, #ffffff 100%);
-    color: var(--ink);
-    min-height: 100vh;
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 38%, var(--splash-bg-start) 0%, var(--splash-bg-end) 100%);
+    color: var(--splash-fg);
+    font-family: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px;
     -webkit-font-smoothing: antialiased;
+    -webkit-app-region: drag;
   }
-  .shell {
-    width: 100%;
-    max-width: 540px;
-    background: #ffffff;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 28px 30px;
-    box-shadow: 0 20px 48px rgba(17, 24, 39, 0.08);
-    animation: fadeUp 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  .aura {
+    position: absolute;
+    width: 480px;
+    height: 480px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--splash-accent) 16%, transparent) 0%, transparent 68%);
+    opacity: 0;
+    transform: scale(0.72);
+    animation: auraIn 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
+    pointer-events: none;
   }
-  @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+  @keyframes auraIn { to { opacity: 1; transform: scale(1.06); } }
+
+  .swiss-stage {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), filter 0.36s ease;
   }
-  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
-  .mark {
-    width: 48px; height: 48px; border-radius: 13px;
-    background: linear-gradient(135deg, var(--charcoal), #3f3f46);
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 8px 18px rgba(24, 24, 27, 0.22);
+  body.exiting .swiss-stage {
+    opacity: 0;
+    transform: scale(1.045);
+    filter: blur(4px);
+  }
+  body.exiting .aura {
+    opacity: 0;
+    transition: opacity 0.32s ease;
+  }
+  body.exiting .progress-rail {
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .lockup {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: slideUp 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+  }
+  .logo-box {
+    width: 76px;
+    height: 76px;
     flex-shrink: 0;
+    filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.14));
   }
-  .brand h1 { font-size: 19px; color: var(--ink); font-weight: 800; letter-spacing: -0.01em; }
-  .brand p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-  .privacy-pill {
-    display: inline-flex; align-items: center; gap: 7px;
-    font-size: 11.5px; font-weight: 600;
-    color: #0f766e; background: #ecfdf5;
-    border: 1px solid #a7f3d0; border-radius: 999px;
-    padding: 4px 11px; margin-bottom: 16px;
+  .p1, .p3, .p4 {
+    stroke-dasharray: 160;
+    stroke-dashoffset: 160;
+    animation: draw 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
   }
-  .privacy-dot {
-    width: 6px; height: 6px; border-radius: 50%; background: #10b981; flex-shrink: 0;
+  .p2 {
+    stroke-dasharray: 180;
+    stroke-dashoffset: 180;
+    animation: draw 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.34s forwards;
   }
-  .bar-track {
-    height: 5px; border-radius: 999px; background: #f3f4f6; overflow: hidden; margin-bottom: 12px;
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .dot {
+    transform-origin: 170px 70px;
+    transform: scale(0);
+    animation: dotPop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.65s forwards;
   }
-  .bar-fill {
-    height: 100%; width: 42%; border-radius: 999px;
-    background: linear-gradient(90deg, var(--charcoal), var(--gold-bright));
-    animation: slide 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  @keyframes dotPop { to { transform: scale(1); } }
+
+  .wordmark {
+    text-align: left;
   }
-  @keyframes slide {
-    0% { transform: translateX(-110%); }
-    100% { transform: translateX(260%); }
+  .wordmark h1 {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    line-height: 1.15;
+    color: var(--splash-fg);
   }
-  .status-line { font-size: 13.5px; font-weight: 600; color: var(--ink); margin-bottom: 14px; }
-  .optimistic-box {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    padding: 12px 14px;
-    margin-bottom: 12px;
+  .wordmark .en {
+    margin-top: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--splash-muted);
   }
-  .optimistic-head {
-    display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--graphite); margin-bottom: 6px;
+  .divider {
+    width: 240px;
+    height: 1px;
+    margin: 26px 0 18px;
+    background: var(--splash-hairline);
+    transform: scaleX(0);
+    animation: lineGrow 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
   }
-  .cache-list { list-style: none; font-size: 12px; color: #374151; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
-  .cache-list li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
-  .cache-list li:last-child { border-bottom: none; }
+  @keyframes lineGrow { to { transform: scaleX(1); } }
+
+  .tagline {
+    font-size: 13px;
+    color: var(--splash-muted);
+    letter-spacing: 0.06em;
+    opacity: 0;
+    transform: translateY(6px);
+    animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.56s forwards;
+  }
+  .trust-pill {
+    margin-top: 18px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--splash-pill-border);
+    background: var(--splash-pill-bg);
+    font-size: 11.5px;
+    color: var(--splash-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    transform: translateY(6px);
+    animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.74s forwards;
+  }
+  .led {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10B981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+  }
+  .progress-rail {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--splash-hairline);
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--splash-accent), #FF5E1A);
+    animation: prog 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+  }
+  @keyframes prog { to { width: 100%; } }
+  @keyframes slideUp { to { opacity: 1; transform: translateY(0); } }
+
   .diag-card {
     display: none;
-    margin-top: 14px;
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    border-radius: 11px;
-    padding: 14px;
+    position: fixed;
+    bottom: 24px;
+    z-index: 10;
+    width: min(460px, 90vw);
+    border-radius: 16px;
+    border: 1px solid var(--splash-pill-border);
+    background: var(--splash-diag-bg);
+    backdrop-filter: blur(16px);
+    padding: 14px 18px;
+    -webkit-app-region: no-drag;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
   }
-  .diag-card h3 { font-size: 13.5px; color: #92400e; margin-bottom: 6px; }
-  .diag-card p { font-size: 12px; color: #78350f; line-height: 1.55; margin-bottom: 10px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .btn {
-    border: 1px solid #d1d5db; background: #fff; color: var(--ink);
-    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms;
+  .diag-card.visible { display: block; }
+  .diag-msg { font-size: 12.5px; color: var(--splash-fg); line-height: 1.5; }
+  .diag-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .diag-btn {
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--splash-pill-border);
+    background: var(--splash-pill-bg);
+    color: var(--splash-fg);
+    font-size: 12px;
+    cursor: pointer;
   }
-  .btn:hover { background: #f9fafb; }
-  .btn:active { transform: scale(0.97); }
-  .btn-primary { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
-  .btn-primary:hover { background: #27272a; }
+  .diag-btn.primary {
+    background: var(--splash-accent);
+    border-color: var(--splash-accent);
+    color: #FFFFFF;
+  }
 </style>
+<script>
+  (function applyInitialTheme() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var bgStart = params.get('bgStart');
+      var bgEnd = params.get('bgEnd');
+      var accent = params.get('accent');
+      var textMode = params.get('textMode');
+      var root = document.documentElement;
+      if (bgStart) root.style.setProperty('--splash-bg-start', bgStart);
+      if (bgEnd) root.style.setProperty('--splash-bg-end', bgEnd);
+      if (accent) root.style.setProperty('--splash-accent', accent);
+      if (textMode === 'light') {
+        root.style.setProperty('--splash-fg', '#F8FAFC');
+        root.style.setProperty('--splash-muted', '#94A3B8');
+        root.style.setProperty('--splash-pill-bg', 'rgba(255, 255, 255, 0.06)');
+        root.style.setProperty('--splash-pill-border', 'rgba(255, 255, 255, 0.14)');
+        root.style.setProperty('--splash-hairline', 'rgba(255, 255, 255, 0.12)');
+        root.style.setProperty('--splash-diag-bg', 'rgba(15, 23, 42, 0.92)');
+      }
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
-<div class="shell">
-  <div class="brand">
-    <div class="mark" aria-hidden="true">
-      <svg viewBox="0 0 512 512" width="38" height="38">
-        <path d="M202 150 V126 A19 19 0 0 1 221 107 H291 A19 19 0 0 1 310 126 V150" fill="none" stroke="rgba(244,244,245,0.52)" stroke-width="14" stroke-linecap="round"/>
-        <rect x="123" y="150" width="266" height="232" rx="44" fill="rgba(255,255,255,0.08)" stroke="rgba(244,244,245,0.38)" stroke-width="14"/>
-        <path d="M224 195 H290 M289 195 V289 A55.5 55.5 0 0 1 180.5 306" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M358 123 L367 145 L389 154 L367 163 L358 185 L349 163 L327 154 L349 145 Z" fill="#f59e0b"/>
-      </svg>
+  <div class="aura"></div>
+  <div class="swiss-stage">
+    <div class="lockup">
+      <div class="logo-box">
+        <svg viewBox="0 0 240 240" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="6" y="6" width="228" height="228" rx="52" fill="#121317" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
+          <path class="p1" d="M 70 170 L 70 70" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" />
+          <path class="p2" d="M 70 70 L 170 170" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
+          <path class="p3" d="M 170 170 L 170 100" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" />
+          <circle class="dot" cx="170" cy="70" r="16" fill="#FF5E1A" />
+        </svg>
+      </div>
+      <div class="wordmark">
+        <h1>下一站</h1>
+        <div class="en">NextStop Studio</div>
+      </div>
     </div>
-    <div>
-      <h1>Job-auto · 智能求职助手 App</h1>
-      <p>V1.8 桌面端 · 本地优先智能求职工作台</p>
+
+    <div class="divider"></div>
+    <p class="tagline">智能采岗 · 多模板定制简历 · 安全半自动直聊</p>
+    <div class="trust-pill">
+      <span class="led"></span>
+      <span>100% 本地 SQLite 隐私优先 · 数据不出本机</span>
+    </div>
+  </div>
+
+  <div class="progress-rail">
+    <div class="progress-bar"></div>
+  </div>
+
+  <div id="diagCard" class="diag-card">
+    <div id="diagMsg" class="diag-msg">本地引擎初始化时间略长，请稍候或点击下方重试。</div>
+    <div class="diag-actions">
+      <button class="diag-btn primary" onclick="window.jobAutoDesktop && window.jobAutoDesktop.retrySidecar()">重试唤醒引擎</button>
+      <button class="diag-btn" onclick="window.jobAutoDesktop && window.jobAutoDesktop.openLogs()">查看日志</button>
     </div>
   </div>
 
-  <div class="privacy-pill"><span class="privacy-dot"></span>隐私承诺：100% 本地 SQLite 运行 · 严禁任何第三方统计</div>
-
-  <div class="bar-track" id="barTrack"><div class="bar-fill"></div></div>
-  <div class="status-line" id="statusLine">正在按需唤醒本地工作台引擎（127.0.0.1:8788）...</div>
-
-  <div class="optimistic-box" id="optimisticBox">
-    <div class="optimistic-head">
-      <span>0.8s 乐观首屏缓存快照</span>
-      <span id="cacheStats">读取中...</span>
-    </div>
-    <ul class="cache-list" id="cacheList">
-      <li><span>正在读取本地缓存列表...</span><span>--</span></li>
-    </ul>
-  </div>
-
-  <div class="diag-card" id="diagCard">
-    <h3 id="diagTitle">本地后台引擎响应较慢（已超过 8 秒）</h3>
-    <p id="diagMsg">可能首次依赖校准中或端口 8788 被其他进程占用。你可以一键重试启动，或先查看本地运行日志排查。</p>
-    <div class="actions">
-      <button class="btn btn-primary" id="btnRetry">重试启动引擎</button>
-      <button class="btn" id="btnLogs">打开日志目录</button>
-      <button class="btn" id="btnOffline">打开静态进度看板</button>
-    </div>
-  </div>
-</div>
-
-<script>
-(() => {
-  const desktop = window.jobAutoDesktop || null;
-  const statusEl = document.getElementById('statusLine');
-  const diagCard = document.getElementById('diagCard');
-  const diagTitle = document.getElementById('diagTitle');
-  const diagMsg = document.getElementById('diagMsg');
-  const cacheStats = document.getElementById('cacheStats');
-  const cacheList = document.getElementById('cacheList');
-
-  async function loadOptimisticSnapshot() {
-    if (!desktop || typeof desktop.getCachedSnapshot !== 'function') {
-      cacheStats.textContent = '浏览器调试模式';
-      cacheList.innerHTML = '<li><span>等待工作台加载完成...</span><span>就绪</span></li>';
-      return;
-    }
-    try {
-      const snap = await desktop.getCachedSnapshot();
-      const items = Array.isArray(snap?.items) ? snap.items : [];
-      if (items.length === 0) {
-        cacheStats.textContent = '首次启动 / 演示就绪';
-        cacheList.innerHTML = '<li><span>进入后可点击「一键载入示例数据」零配置体验</span><span>V1.8</span></li>';
-        return;
+  <script>
+    (function setupRecovery() {
+      var timer = setTimeout(function () {
+        var card = document.getElementById('diagCard');
+        if (card) card.classList.add('visible');
+      }, 9500);
+      if (window.jobAutoDesktop && window.jobAutoDesktop.onSidecarStatus) {
+        window.jobAutoDesktop.onSidecarStatus(function (payload) {
+          if (payload && payload.state === 'error') {
+            clearTimeout(timer);
+            var card = document.getElementById('diagCard');
+            var msg = document.getElementById('diagMsg');
+            if (msg && payload.message) msg.textContent = payload.message;
+            if (card) card.classList.add('visible');
+          }
+        });
       }
-      cacheStats.textContent = `缓存 ${snap.total || items.length} 份投递包`;
-      cacheList.replaceChildren();
-      items.slice(0, 3).forEach((it) => {
-        const li = document.createElement('li');
-        const left = document.createElement('span');
-        left.textContent = `${it.company || ''} · ${it.title || ''}`;
-        const right = document.createElement('span');
-        right.style.color = '#b45309';
-        right.style.fontWeight = '700';
-        right.textContent = `${it.score || '--'}分`;
-        li.append(left, right);
-        cacheList.appendChild(li);
-      });
-    } catch {
-      cacheStats.textContent = '缓存读取跳过';
-    }
-  }
-
-  let diagTimer = setTimeout(() => {
-    diagCard.style.display = 'block';
-  }, 8000);
-
-  if (desktop && typeof desktop.onSidecarStatus === 'function') {
-    desktop.onSidecarStatus((payload) => {
-      if (payload?.message) statusEl.textContent = payload.message;
-      if (payload?.state === 'error') {
-        clearTimeout(diagTimer);
-        diagTitle.textContent = '本地引擎启动遇到问题';
-        diagMsg.textContent = payload.message || '请点击「打开日志目录」查看 sidecar_desktop.log 详情，或确认 8788 端口未被占用。';
-        diagCard.style.display = 'block';
-      }
-    });
-  }
-
-  document.getElementById('btnRetry')?.addEventListener('click', () => {
-    diagCard.style.display = 'none';
-    statusEl.textContent = '正在重新尝试拉起本地引擎...';
-    diagTimer = setTimeout(() => { diagCard.style.display = 'block'; }, 8000);
-    desktop?.retrySidecar?.();
-  });
-  document.getElementById('btnLogs')?.addEventListener('click', () => desktop?.openLogs?.());
-  document.getElementById('btnOffline')?.addEventListener('click', () => desktop?.openOfflineProgress?.());
-
-  loadOptimisticSnapshot();
-})();
-</script>
+    })();
+  </script>
 </body>
 </html>

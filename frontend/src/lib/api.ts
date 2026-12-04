@@ -421,6 +421,17 @@ export const api = {
   triggerExpandOnly: () =>
     requestJson<{ status: string }>('/api/stage5/expand-only', { method: 'POST' }),
 
+  triggerSyncAllSources: () =>
+    requestJson<{
+      status: string
+      detected_sources: string[]
+      sources_count: number
+      total_inserted: number
+      total_updated: number
+      expired_archived: number
+      errors: string[]
+    }>('/api/stage5/sync-all-sources', { method: 'POST' }),
+
   triggerRunScreen: () =>
     requestJson<{ status: string }>('/api/stage5/run-screen', { method: 'POST' }),
 
@@ -475,4 +486,219 @@ export const api = {
     requestJson<{ status: string; applied_count?: number; error?: string }>('/api/relay/pull', {
       method: 'POST',
     }),
+
+  fetchResumeTemplates: () =>
+    requestJson<{
+      status: string
+      default_template: string
+      templates: {
+        id: string
+        name: string
+        tagline: string
+        best_for: string
+        style_note: string
+        accent_hex: string
+      }[]
+    }>('/api/resume/templates'),
+
+  rerenderPackageTemplate: (packageId: number, templateId: string) =>
+    requestJson<{ status: string; package_id: number; template_id: string }>(`/api/packages/${packageId}/rerender`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ template_id: templateId }),
+    }),
+
+  fetchOutreachCandidates: (dailyCap = 25) =>
+    requestJson<{
+      status: string
+      sent_today: number
+      daily_cap: number
+      remaining_today: number
+      candidates: {
+        application_id: number
+        job_id: number
+        platform: string
+        platform_label: string
+        company: string
+        title: string
+        cities: string[]
+        url: string
+        status: string
+        resume_pdf_path: string
+        pdf_exists: boolean
+        greeting: string
+        already_sent: boolean
+      }[]
+    }>(`/api/outreach/candidates?daily_cap=${dailyCap}`),
+
+  executeOutreachBatch: (payload: {
+    items: {
+      application_id: number
+      job_id: number
+      platform: string
+      company: string
+      title: string
+      url: string
+      greeting: string
+      send_resume: boolean
+    }[]
+    send_resume_when_allowed: boolean
+    daily_cap: number
+  }) =>
+    requestJson<{
+      status: string
+      sent_count: number
+      halted: boolean
+      halt_reason: string
+      results: { application_id: number; company: string; status: string; detail: string }[]
+    }>('/api/outreach/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  fetchPackageResumeDraft: (packageId: number) =>
+    requestJson<{
+      status: string
+      package_id: number
+      template_id: string
+      summary: string
+      selected: {
+        id: string
+        org: string
+        role: string
+        period: string
+        original: string
+        rewritten: string
+      }[]
+      ats_report?: {
+        must_have: string[]
+        nice_to_have: string[]
+        coverage_pct: number
+        hit_keywords: string[]
+        missing_keywords: string[]
+        gap_guidance: string
+      }
+    }>(`/api/packages/${packageId}/resume-draft`),
+
+  polishPackageBullet: (
+    packageId: number,
+    payload: { original: string; rewritten: string },
+  ) =>
+    requestJson<{
+      status: string
+      package_id: number
+      rewritten: string
+      reason: string
+      factcheck_passed: boolean
+    }>(`/api/packages/${packageId}/polish-bullet`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  savePackageResumeDraft: (
+    packageId: number,
+    payload: {
+      summary: string
+      selected: { id: string; rewritten: string }[]
+      template_id?: string
+    },
+  ) =>
+    requestJson<{
+      status: string
+      package_id: number
+      template_id: string
+      pdf_meta?: Record<string, unknown>
+    }>(`/api/packages/${packageId}/resume-draft`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  fetchPackageResumeDoc: (packageId: number, templateId?: string) =>
+    requestJson<{
+      status: string
+      package_id: number
+      doc: ResumeDocumentData
+      ats_report?: {
+        must_have: string[]
+        nice_to_have: string[]
+        coverage_pct: number
+        hit_keywords: string[]
+        missing_keywords: string[]
+        gap_guidance: string
+      }
+    }>(
+      templateId
+        ? `/api/packages/${packageId}/resume-doc?template_id=${encodeURIComponent(templateId)}`
+        : `/api/packages/${packageId}/resume-doc`,
+    ),
+
+  savePackageResumeDoc: (
+    packageId: number,
+    payload: { doc: ResumeDocumentData; rendered_html: string },
+  ) =>
+    requestJson<{
+      status: string
+      package_id: number
+      template_id: string
+      pdf_meta?: { page_count?: number; scroll_height_px?: number }
+    }>(`/api/packages/${packageId}/resume-doc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+}
+
+export interface ResumeDocumentData {
+  basic: {
+    name: string
+    targetRole: string
+    companyTarget: string
+    location: string
+    phone: string
+    email: string
+    politicalStatus?: string
+    status: string
+    photoDataUrl: string
+    tagPills?: string[]
+  }
+  education: {
+    id: string
+    school: string
+    college: string
+    major: string
+    degree: string
+    period: string
+    courses: string
+  }[]
+  internships: {
+    id: string
+    org: string
+    role: string
+    period: string
+    bullets: { id: string; original: string; text: string }[]
+  }[]
+  projects: {
+    id: string
+    org: string
+    role: string
+    period: string
+    bullets: { id: string; original: string; text: string }[]
+  }[]
+  skills: { id: string; category: string; name: string; level: string }[]
+  certifications: string[]
+  summary: string
+  customSections: { id: string; title: string; content: string }[]
+  style: {
+    templateId: 'obsidian_column' | 'executive_classic' | 'banner_modern' | 'editorial_academic' | string
+    accentColor: string
+    fontFamily: 'sans' | 'serif' | 'yahei' | string
+    fontSize: number
+    lineHeight: number
+    sectionGap: number
+    pagePadding: number
+  }
+  modules: { id: string; label: string; visible: boolean }[]
 }

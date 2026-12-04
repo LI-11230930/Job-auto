@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, CheckCircle2, Mail } from 'lucide-react'
+import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, CheckCircle2, Mail, Plus, Trash2, Sparkles } from 'lucide-react'
 import { api, type AppSettingsPayload } from '../lib/api'
 import { cn } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
-import { PALETTE_OPTIONS, type StudioPalette, type StudioTheme } from '../lib/palettes'
+import {
+  PALETTE_OPTIONS,
+  SPLASH_CUSTOM_PRESETS,
+  deriveSyncSplashTheme,
+  loadSplashThemeConfig,
+  saveAndSyncSplashTheme,
+  type SplashThemeConfig,
+  type StudioPalette,
+  type StudioTheme,
+} from '../lib/palettes'
 
 interface SettingsViewProps {
   onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
@@ -17,6 +26,76 @@ interface SettingsViewProps {
 }
 
 type SettingsSection = 'llm' | 'profile' | 'filter' | 'company' | 'notify' | 'appearance'
+
+interface FilterRuleItem {
+  id: string
+  name: string
+  enabled: boolean
+  field: string
+  match_mode: string
+  values: string[]
+  action: string
+  score: number
+}
+
+const RECOMMENDED_FILTER_RULES: FilterRuleItem[] = [
+  {
+    id: 'rec_target_role',
+    name: '目标核心岗位加分',
+    enabled: true,
+    field: 'title',
+    match_mode: 'multi_any',
+    values: ['数据分析', '产品经理', '研发', '管培', '审计'],
+    action: 'add',
+    score: 25,
+  },
+  {
+    id: 'rec_top_employer',
+    name: '优质雇主 / 集团机构加分',
+    enabled: true,
+    field: 'company',
+    match_mode: 'multi_any',
+    values: ['集团', '银行', '研究院', '事务所', '控股'],
+    action: 'add',
+    score: 18,
+  },
+  {
+    id: 'rec_preferred_city',
+    name: '意向核心城市命中',
+    enabled: true,
+    field: 'cities',
+    match_mode: 'multi_any',
+    values: ['北京', '上海', '深圳', '杭州'],
+    action: 'add',
+    score: 15,
+  },
+  {
+    id: 'rec_low_quality_penalty',
+    name: '外包 / 电销 / 驻场降权',
+    enabled: true,
+    field: 'any_text',
+    match_mode: 'multi_any',
+    values: ['外包', '电销', '电话销售', '驻场', '催收'],
+    action: 'subtract',
+    score: 35,
+  },
+]
+
+const FIELD_OPTIONS = [
+  { value: 'any_text', label: '全文（标题+公司+JD）' },
+  { value: 'title', label: '岗位标题' },
+  { value: 'company', label: '企业名称' },
+  { value: 'cities', label: '工作城市' },
+  { value: 'jd_text', label: '岗位职责/要求' },
+  { value: 'job_type', label: '校招/实习类型' },
+]
+
+const ACTION_OPTIONS = [
+  { value: 'add', label: '加分 (+)' },
+  { value: 'subtract', label: '扣分 (-)' },
+  { value: 'exclude', label: '直接排除' },
+  { value: 'require', label: '必须命中' },
+]
 
 export function SettingsView({
   onToast,
@@ -46,7 +125,26 @@ export function SettingsView({
 
   const [cfEnabled, setCfEnabled] = useState(true)
   const [cfMode, setCfMode] = useState('override')
+  const [cfBaseScore, setCfBaseScore] = useState(50)
   const [cfMinScore, setCfMinScore] = useState(60)
+  const [splashCfg, setSplashCfg] = useState<SplashThemeConfig>(() => loadSplashThemeConfig(theme, palette))
+
+  useEffect(() => {
+    setSplashCfg((prev) => {
+      if (prev.mode !== 'sync') return prev
+      return deriveSyncSplashTheme(theme, palette)
+    })
+  }, [theme, palette])
+
+  const updateSplashCfg = useCallback(
+    (next: SplashThemeConfig, toastText?: string) => {
+      setSplashCfg(next)
+      saveAndSyncSplashTheme(next)
+      if (toastText) onToast(toastText, 'ok')
+    },
+    [onToast],
+  )
+  const [cfRules, setCfRules] = useState<FilterRuleItem[]>([])
 
   const [ccEnabled, setCcEnabled] = useState(true)
   const [ccProvider, setCcProvider] = useState('free_local')
@@ -69,7 +167,21 @@ export function SettingsView({
       setExcludedKws((res.preferences?.excluded_keywords ?? []).join(', '))
       setCfEnabled(Boolean(res.preferences?.custom_filter?.enabled))
       setCfMode(res.preferences?.custom_filter?.mode || 'override')
+      setCfBaseScore(Number(res.preferences?.custom_filter?.base_score ?? 50))
       setCfMinScore(Number(res.preferences?.custom_filter?.min_display_score ?? 60))
+      const rawRules = res.preferences?.custom_filter?.rules ?? []
+      setCfRules(
+        rawRules.map((r, idx) => ({
+          id: (r as { id?: string }).id || `rule_${idx + 1}`,
+          name: r.name || `规则 ${idx + 1}`,
+          enabled: r.enabled !== false,
+          field: r.field || 'any_text',
+          match_mode: r.match_mode || 'multi_any',
+          values: Array.isArray(r.values) ? r.values : [],
+          action: r.action || 'add',
+          score: Number(r.score ?? 20),
+        })),
+      )
       setCcEnabled(Boolean(res.company_check?.enabled))
       setCcProvider(res.company_check?.provider || 'free_local')
       setNotifyProvider(res.notifications?.provider || 'app_only')
@@ -105,7 +217,18 @@ export function SettingsView({
           custom_filter: {
             enabled: cfEnabled,
             mode: cfMode,
+            base_score: cfBaseScore,
             min_display_score: cfMinScore,
+            rules: cfRules.map((r, idx) => ({
+              id: r.id || `rule_${idx + 1}`,
+              name: r.name.trim() || `自定义规则 ${idx + 1}`,
+              enabled: r.enabled,
+              field: r.field,
+              match_mode: r.match_mode || 'multi_any',
+              values: r.values,
+              action: r.action,
+              score: Number(r.score) || 0,
+            })),
           },
         },
         company_check: {
@@ -426,7 +549,7 @@ export function SettingsView({
               </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
                 <label className="text-[11.5px] text-[var(--text-muted)]">评分融合模式</label>
                 <select
@@ -439,11 +562,22 @@ export function SettingsView({
                 </select>
               </div>
               <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">最低展示阈值分</label>
+                <label className="text-[11.5px] text-[var(--text-muted)]">规则起评基准分</label>
                 <input
                   type="number"
                   min={0}
                   max={100}
+                  value={cfBaseScore}
+                  onChange={(e) => { setCfBaseScore(Number(e.target.value)); setDirty(true) }}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11.5px] text-[var(--text-muted)]">最低展示阈值分</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
                   value={cfMinScore}
                   onChange={(e) => { setCfMinScore(Number(e.target.value)); setDirty(true) }}
                   className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
@@ -451,8 +585,229 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-[12px] text-[var(--text-secondary)]">
-              当前规则状态：{cfEnabled ? `已启用（${cfMode === 'override' ? '规则覆盖排序' : '混合加权'}，最低 ${cfMinScore} 分）` : '已关闭（展示全部有效在招岗位）'}
+            {/* Curated Recommended Rules (4 optional starter templates — user decides whether to adopt) */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>推荐参考规则（共 {RECOMMENDED_FILTER_RULES.length} 条 · 由你按需决定是否采用）</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const existingIds = new Set(cfRules.map((r) => r.id))
+                    const toAdd = RECOMMENDED_FILTER_RULES.filter((rec) => !existingIds.has(rec.id))
+                    if (toAdd.length === 0) {
+                      onToast('推荐规则已全部在你的列表中', 'info')
+                      return
+                    }
+                    setCfRules((prev) => [...prev, ...toAdd.map((r) => ({ ...r, values: [...r.values] }))])
+                    setDirty(true)
+                    onToast(`已导入 ${toAdd.length} 条推荐规则，可自由修改分值后保存`, 'ok')
+                  }}
+                  className="cursor-pointer rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:opacity-90"
+                >
+                  全部加入
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {RECOMMENDED_FILTER_RULES.map((rec) => {
+                  const adopted = cfRules.some((r) => r.id === rec.id)
+                  const sign = rec.action === 'subtract' ? `-${rec.score}` : `+${rec.score}`
+                  return (
+                    <div
+                      key={rec.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[12px] font-medium text-[var(--text-primary)]">{rec.name}</span>
+                          <span
+                            className={cn(
+                              'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold',
+                              rec.action === 'subtract'
+                                ? 'bg-[var(--rose-soft)] text-[var(--rose)]'
+                                : 'bg-[var(--emerald-soft)] text-[var(--emerald)]',
+                            )}
+                          >
+                            {sign} 分
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">
+                          关键词：{rec.values.join(' / ')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={adopted}
+                        onClick={() => {
+                          setCfRules((prev) => [...prev, { ...rec, values: [...rec.values] }])
+                          setDirty(true)
+                        }}
+                        className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-45 disabled:cursor-default"
+                      >
+                        {adopted ? '已采用' : '采用'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Active Editable Rules List */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  我的自定义规则明细（{cfRules.length} 条）
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCfRules((prev) => [
+                      ...prev,
+                      {
+                        id: `custom_${Date.now()}`,
+                        name: `自定义规则 ${prev.length + 1}`,
+                        enabled: true,
+                        field: 'any_text',
+                        match_mode: 'multi_any',
+                        values: [],
+                        action: 'add',
+                        score: 15,
+                      },
+                    ])
+                    setDirty(true)
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新增一条规则
+                </Button>
+              </div>
+
+              {cfRules.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-1)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
+                  当前尚未配置任何规则，可点击上方推荐规则「采用」或点「新增一条规则」完全自定义。
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {cfRules.map((rule, idx) => (
+                    <div
+                      key={rule.id || idx}
+                      className={cn(
+                        'rounded-2xl border p-3.5 space-y-2.5 transition-opacity',
+                        rule.enabled
+                          ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface-1)] opacity-60',
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`启用规则 ${rule.name}`}
+                          checked={rule.enabled}
+                          onChange={(e) => {
+                            const next = [...cfRules]
+                            next[idx] = { ...rule, enabled: e.target.checked }
+                            setCfRules(next)
+                            setDirty(true)
+                          }}
+                          className="accent-[var(--accent)] cursor-pointer"
+                        />
+                        <input
+                          value={rule.name}
+                          onChange={(e) => {
+                            const next = [...cfRules]
+                            next[idx] = { ...rule, name: e.target.value }
+                            setCfRules(next)
+                            setDirty(true)
+                          }}
+                          placeholder="规则名称"
+                          className="h-8 flex-1 min-w-[140px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                        />
+                        <select
+                          value={rule.field}
+                          onChange={(e) => {
+                            const next = [...cfRules]
+                            next[idx] = { ...rule, field: e.target.value }
+                            setCfRules(next)
+                            setDirty(true)
+                          }}
+                          className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
+                        >
+                          {FIELD_OPTIONS.map((f) => (
+                            <option key={f.value} value={f.value}>{f.label}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={rule.action}
+                          onChange={(e) => {
+                            const next = [...cfRules]
+                            next[idx] = { ...rule, action: e.target.value }
+                            setCfRules(next)
+                            setDirty(true)
+                          }}
+                          className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
+                        >
+                          {ACTION_OPTIONS.map((a) => (
+                            <option key={a.value} value={a.value}>{a.label}</option>
+                          ))}
+                        </select>
+                        {(rule.action === 'add' || rule.action === 'subtract') && (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={200}
+                              value={rule.score}
+                              onChange={(e) => {
+                                const next = [...cfRules]
+                                next[idx] = { ...rule, score: Number(e.target.value) }
+                                setCfRules(next)
+                                setDirty(true)
+                              }}
+                              className="h-8 w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 font-mono-num text-[12px] text-[var(--text-primary)] focus:outline-none"
+                            />
+                            <span className="text-[11px] text-[var(--text-muted)]">分</span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          title="删除此规则"
+                          onClick={() => {
+                            setCfRules((prev) => prev.filter((_, i) => i !== idx))
+                            setDirty(true)
+                          }}
+                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--rose-soft)] hover:text-[var(--rose)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div>
+                        <input
+                          value={rule.values.join(', ')}
+                          onChange={(e) => {
+                            const tokens = e.target.value
+                              .split(/[,，、;；\n]+/)
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                            const next = [...cfRules]
+                            next[idx] = { ...rule, values: tokens }
+                            setCfRules(next)
+                            setDirty(true)
+                          }}
+                          placeholder="命中关键词（中英文逗号分隔，如：审计, 财务, CPA）"
+                          className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] text-[var(--text-secondary)] focus:border-[var(--accent-border)] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3 text-[11.5px] text-[var(--text-secondary)]">
+              当前规则状态：{cfEnabled ? `已启用（${cfMode === 'override' ? '规则覆盖排序' : '混合加权'}，基准 ${cfBaseScore} 分，展示门槛 ${cfMinScore} 分，生效 ${cfRules.filter((r) => r.enabled).length} 条规则）` : '已关闭（展示全部有效在招岗位）'}
             </div>
           </div>
         )}
@@ -684,6 +1039,164 @@ export function SettingsView({
                 </div>
               </div>
             )}
+
+            {/* 开屏动画（方案 C）背景颜色配置 */}
+            <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                    开屏动画背景配色（方案 C · 瑞士极简光感）
+                  </h3>
+                  <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
+                    下次启动桌面端时生效，支持与当前外观主题联动或自主搭配颜色
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] select-none">
+                  <input
+                    type="checkbox"
+                    checked={splashCfg.mode === 'sync'}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        updateSplashCfg(deriveSyncSplashTheme(theme, palette), '开屏背景已设为与软件内部外观配色一致')
+                      } else {
+                        updateSplashCfg(
+                          { ...splashCfg, mode: 'custom' },
+                          '已切换为自主搭配开屏背景颜色',
+                        )
+                      }
+                    }}
+                    className="h-3.5 w-3.5 accent-[var(--accent)]"
+                  />
+                  <span>与软件内部配色保持一致</span>
+                </label>
+              </div>
+
+              {/* 实时迷你开屏预览 */}
+              <div
+                className="relative flex items-center justify-between overflow-hidden rounded-xl border border-[var(--border-subtle)] px-5 py-4"
+                style={{
+                  background: `radial-gradient(circle at 40% 35%, ${splashCfg.bgStart} 0%, ${splashCfg.bgEnd} 100%)`,
+                  color: splashCfg.textMode === 'light' ? '#F8FAFC' : '#0F172A',
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#121317] text-[13px] font-black text-white shadow-sm">
+                    N<span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#FF5E1A]" />
+                  </div>
+                  <div>
+                    <div className="text-[14px] font-bold tracking-wider">下一站 · NextStop</div>
+                    <div
+                      className="text-[10.5px]"
+                      style={{ color: splashCfg.textMode === 'light' ? '#94A3B8' : '#64748B' }}
+                    >
+                      100% 本地 SQLite 隐私优先 · 方案 C 开屏预览
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="rounded-full px-2.5 py-1 text-[10.5px] font-medium"
+                  style={{
+                    backgroundColor: splashCfg.textMode === 'light' ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.06)',
+                  }}
+                >
+                  {splashCfg.mode === 'sync' ? '已自动同步当前主题' : '自定义配色'}
+                </span>
+                <div
+                  className="absolute inset-x-0 bottom-0 h-[3px]"
+                  style={{ background: `linear-gradient(90deg, ${splashCfg.accent}, #FF5E1A)` }}
+                />
+              </div>
+
+              {/* 仅当未勾选“与软件内部配色一致”时，显示第二种自主配色配置 */}
+              {splashCfg.mode === 'custom' && (
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">推荐搭配：</span>
+                    {SPLASH_CUSTOM_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          updateSplashCfg(
+                            {
+                              mode: 'custom',
+                              bgStart: preset.bgStart,
+                              bgEnd: preset.bgEnd,
+                              accent: preset.accent,
+                              textMode: preset.textMode,
+                            },
+                            `已应用开屏配色「${preset.name}」`,
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2.5 py-1 text-[11.5px] text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+                      >
+                        <span
+                          className="h-3 w-3 rounded-full ring-1 ring-black/15"
+                          style={{ background: `linear-gradient(135deg, ${preset.bgStart}, ${preset.bgEnd})` }}
+                        />
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>中心背景色</span>
+                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
+                        <input
+                          type="color"
+                          value={splashCfg.bgStart}
+                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', bgStart: e.target.value })}
+                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                        />
+                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.bgStart}</span>
+                      </div>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>边缘渐变色</span>
+                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
+                        <input
+                          type="color"
+                          value={splashCfg.bgEnd}
+                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', bgEnd: e.target.value })}
+                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                        />
+                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.bgEnd}</span>
+                      </div>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>光条点缀色</span>
+                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
+                        <input
+                          type="color"
+                          value={splashCfg.accent}
+                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', accent: e.target.value })}
+                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                        />
+                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.accent}</span>
+                      </div>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>文字对比极性</span>
+                      <select
+                        value={splashCfg.textMode}
+                        onChange={(e) =>
+                          updateSplashCfg({
+                            ...splashCfg,
+                            mode: 'custom',
+                            textMode: e.target.value === 'light' ? 'light' : 'dark',
+                          })
+                        }
+                        className="h-[30px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 text-[11.5px] text-[var(--text-primary)] outline-none"
+                      >
+                        <option value="dark">深色文字（浅背景）</option>
+                        <option value="light">浅色文字（深背景）</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {(onOpenOnboarding || onResetClosePref) && (
               <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-3">
