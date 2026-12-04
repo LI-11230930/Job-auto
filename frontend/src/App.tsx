@@ -31,6 +31,7 @@ import {
   type StudioTheme,
 } from './lib/palettes'
 import { cn } from './lib/utils'
+import { matchesShortcut, useShortcuts } from './lib/shortcuts'
 import { AmbientBackdrop } from './components/AmbientBackdrop'
 import { RibbonLogo } from './components/RibbonLogo'
 import { GlowButton } from './components/primitives/GlowButton'
@@ -124,6 +125,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() => parseTabFromHash() ?? 'today')
   const [focusPackageId, setFocusPackageId] = useState<number | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
+  const { shortcuts } = useShortcuts()
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [refreshSignal, setRefreshSignal] = useState(0)
   const [syncing, setSyncing] = useState(false)
@@ -237,10 +239,10 @@ export function App() {
     }
   }, [])
 
-  // Global keyboard shortcuts (Ctrl/Cmd+K, Alt+0..7, Alt+D)
+  // Global keyboard shortcuts (live user-customizable bindings)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (matchesShortcut(e, shortcuts.cmd_palette)) {
         e.preventDefault()
         setCmdOpen((open) => !open)
         return
@@ -250,26 +252,34 @@ export function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return
       }
-      if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const k = e.key.toLowerCase()
-        if (k === '0') {
-          e.preventDefault()
-          openHub()
-        } else if (k >= '1' && k <= '7') {
-          const tab = VALID_TABS[Number(k) - 1]
-          if (tab) {
+      if (matchesShortcut(e, shortcuts.nav_hub)) {
+        e.preventDefault()
+        openHub()
+      } else if (matchesShortcut(e, shortcuts.toggle_theme)) {
+        e.preventDefault()
+        handleThemeChange(theme === 'dark' ? 'light' : 'dark')
+      } else {
+        const navMap: [keyof typeof shortcuts, NavTab][] = [
+          ['nav_today', 'today'],
+          ['nav_review', 'review'],
+          ['nav_data', 'data'],
+          ['nav_queue', 'queue'],
+          ['nav_insights', 'insights'],
+          ['nav_inbox', 'inbox'],
+          ['nav_settings', 'settings'],
+        ]
+        for (const [id, tab] of navMap) {
+          if (matchesShortcut(e, shortcuts[id])) {
             e.preventDefault()
             navigateTab(tab)
+            return
           }
-        } else if (k === 'd') {
-          e.preventDefault()
-          handleThemeChange(theme === 'dark' ? 'light' : 'dark')
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleThemeChange, navigateTab, openHub, theme])
+  }, [handleThemeChange, navigateTab, openHub, shortcuts, theme])
 
   // Listen to Electron close request -> render frosted modal
   useEffect(() => {

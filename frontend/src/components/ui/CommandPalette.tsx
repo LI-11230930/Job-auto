@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { api, type PackageSummary } from '../../lib/api'
 import { PALETTE_OPTIONS, type StudioPalette, type StudioTheme } from '../../lib/palettes'
+import { useShortcuts } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { Kbd } from './Kbd'
 
@@ -74,6 +75,7 @@ export function CommandPalette({
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
   const [cachedPackages, setCachedPackages] = useState<PackageSummary[]>([])
+  const { shortcuts } = useShortcuts()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
 
@@ -104,19 +106,19 @@ export function CommandPalette({
               label: '空间总览（星环中枢）',
               hint: '返回下一站空间中枢视角',
               group: '页面切换' as const,
-              shortcut: 'Alt+0',
+              shortcut: shortcuts.nav_hub,
               icon: Compass,
               run: onGoHub,
             },
           ]
         : []),
-      { id: 'nav-today', label: '今日脉络', hint: '每日求职时间线、高分待审焦点与快捷行动', group: '页面切换', shortcut: 'Alt+1', icon: Sparkles, run: () => onNavigate('today') },
-      { id: 'nav-review', label: '人工审阅 · 简历工作室', hint: 'A4 所见即所得简历编辑、母版对比与 AI 匹配透镜', group: '页面切换', shortcut: 'Alt+2', icon: FileCheck2, run: () => onNavigate('review') },
-      { id: 'nav-data', label: '岗位大盘', hint: '动态筛选趋势图表、按公司折叠浏览与详情抽屉', group: '页面切换', shortcut: 'Alt+3', icon: Database, run: () => onNavigate('data') },
-      { id: 'nav-queue', label: '投递队列', hint: '四列 Kanban 与 Edge 一键直达', group: '页面切换', shortcut: 'Alt+4', icon: Kanban, run: () => onNavigate('queue') },
-      { id: 'nav-insights', label: '复盘洞察', hint: '转化漏斗、临期预警与策略调优', group: '页面切换', shortcut: 'Alt+5', icon: TrendingUp, run: () => onNavigate('insights') },
-      { id: 'nav-inbox', label: '消息中心', hint: '系统提醒与每日摘要', group: '页面切换', shortcut: 'Alt+6', icon: Bell, run: () => onNavigate('inbox') },
-      { id: 'nav-settings', label: '引擎配置 · 系统设置', hint: 'AI 模型、筛选规则、云端中继与外观主题', group: '页面切换', shortcut: 'Alt+7', icon: Settings, run: () => onNavigate('settings') },
+      { id: 'nav-today', label: '今日脉络', hint: '每日求职时间线、高分待审焦点与快捷行动', group: '页面切换', shortcut: shortcuts.nav_today, icon: Sparkles, run: () => onNavigate('today') },
+      { id: 'nav-review', label: '人工审阅 · 简历工作室', hint: 'A4 所见即所得简历编辑、母版对比与 AI 匹配透镜', group: '页面切换', shortcut: shortcuts.nav_review, icon: FileCheck2, run: () => onNavigate('review') },
+      { id: 'nav-data', label: '岗位大盘', hint: '动态筛选趋势图表、按公司折叠浏览与详情抽屉', group: '页面切换', shortcut: shortcuts.nav_data, icon: Database, run: () => onNavigate('data') },
+      { id: 'nav-queue', label: '投递队列', hint: '四列 Kanban 与 Edge 一键直达', group: '页面切换', shortcut: shortcuts.nav_queue, icon: Kanban, run: () => onNavigate('queue') },
+      { id: 'nav-insights', label: '复盘洞察', hint: '转化漏斗、临期预警与策略调优', group: '页面切换', shortcut: shortcuts.nav_insights, icon: TrendingUp, run: () => onNavigate('insights') },
+      { id: 'nav-inbox', label: '消息中心', hint: '系统提醒与每日摘要', group: '页面切换', shortcut: shortcuts.nav_inbox, icon: Bell, run: () => onNavigate('inbox') },
+      { id: 'nav-settings', label: '引擎配置 · 系统设置', hint: 'AI 模型、筛选规则、云端同步与快捷键', group: '页面切换', shortcut: shortcuts.nav_settings, icon: Settings, run: () => onNavigate('settings') },
 
       { id: 'act-sync-all', label: '全源深度采岗', hint: '同步腾讯/网易/GiveMeOC/公开源全部岗位', group: '快捷操作', icon: Radar, run: () => onQuickAction('sync_all') },
       { id: 'act-relay-push', label: '立即加密推送到云端中继', hint: 'AES-256-GCM 加密推送待审岗位至手机审阅端', group: '快捷操作', icon: CloudUpload, run: () => onQuickAction('relay_push') },
@@ -134,7 +136,7 @@ export function CommandPalette({
         label: theme === 'dark' ? '切换为浅色日光模式' : '切换为深色曜石模式',
         hint: '同步更新全局玻璃质感与开屏底色',
         group: '外观主题',
-        shortcut: 'Alt+D',
+        shortcut: shortcuts.toggle_theme,
         icon: theme === 'dark' ? Sun : Moon,
         run: onToggleTheme,
       })
@@ -152,7 +154,7 @@ export function CommandPalette({
       })
     }
     return base
-  }, [onGoHub, onNavigate, onQuickAction, onSelectPalette, onToggleTheme, theme])
+  }, [onGoHub, onNavigate, onQuickAction, onSelectPalette, onToggleTheme, shortcuts, theme])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -262,8 +264,10 @@ export function CommandPalette({
           )}
         </div>
         <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-surface-1)]/60 px-4 py-2 text-[11px] text-[var(--text-muted)]">
-          <span>↑↓ 选择 · Enter 执行 · 审阅页支持 J/K 切岗与 A/L/R 审批</span>
-          <span>Ctrl + K</span>
+          <span>
+            ↑↓ 选择 · Enter 执行 · 审阅页支持 {shortcuts.review_next}/{shortcuts.review_prev} 切岗与 {shortcuts.review_approve}/{shortcuts.review_later}/{shortcuts.review_reject} 审批
+          </span>
+          <span>{shortcuts.cmd_palette}</span>
         </div>
       </div>
     </div>

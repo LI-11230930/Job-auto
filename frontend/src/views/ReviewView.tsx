@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, type PackageSummary } from '../lib/api'
+import { matchesShortcut, useShortcuts } from '../lib/shortcuts'
 import { cn, formatChannelLabel, formatDecisionLabel } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -52,6 +53,7 @@ export function ReviewView({
     { id: string; name: string; tagline: string; best_for: string; style_note: string; accent_hex: string }[]
   >([])
   const [activeTemplate, setActiveTemplate] = useState<string | undefined>(undefined)
+  const { shortcuts } = useShortcuts()
 
   useEffect(() => {
     void api
@@ -158,43 +160,35 @@ export function ReviewView({
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        target?.isContentEditable ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey
-      ) {
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return
       }
-      if (e.key === 'j' || e.key === 'ArrowRight') {
+      if (matchesShortcut(e, shortcuts.review_next) || (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'ArrowRight')) {
         if (!packages.length) return
         e.preventDefault()
         const idx = packages.findIndex((p) => p.package_id === selectedId)
         const next = packages[(idx + 1) % packages.length]
         if (next) setSelectedId(next.package_id)
-      } else if (e.key === 'k' || e.key === 'ArrowLeft') {
+      } else if (matchesShortcut(e, shortcuts.review_prev) || (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'ArrowLeft')) {
         if (!packages.length) return
         e.preventDefault()
         const idx = packages.findIndex((p) => p.package_id === selectedId)
         const prev = packages[(idx - 1 + packages.length) % packages.length]
         if (prev) setSelectedId(prev.package_id)
-      } else if (e.key === 'a') {
+      } else if (matchesShortcut(e, shortcuts.review_approve)) {
         e.preventDefault()
         void handleDecide('approve')
-      } else if (e.key === 'l') {
+      } else if (matchesShortcut(e, shortcuts.review_later)) {
         e.preventDefault()
         void handleDecide('later')
-      } else if (e.key === 'r') {
+      } else if (matchesShortcut(e, shortcuts.review_reject)) {
         e.preventDefault()
         void handleDecide('reject')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [packages, selectedId, handleDecide])
+  }, [packages, selectedId, handleDecide, shortcuts])
 
   const copyText = (txt: string, label: string) => {
     if (!txt) return

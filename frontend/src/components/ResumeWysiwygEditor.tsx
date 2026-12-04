@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, type ResumeDocumentData } from '../lib/api'
+import { matchesShortcut, useShortcuts } from '../lib/shortcuts'
 import { cn } from '../lib/utils'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
@@ -166,6 +167,7 @@ export function ResumeWysiwygEditor({
   const [openTool, setOpenTool] = useState<'template' | 'spacing' | 'font' | 'skin' | 'ats' | 'history' | null>(null)
   const [diffHighlight, setDiffHighlight] = useState(false)
   const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false, steps: 0 })
+  const { shortcuts } = useShortcuts()
   const [canvasScale, setCanvasScale] = useState(0.76)
   const [measuredHeight, setMeasuredHeight] = useState(0)
 
@@ -292,14 +294,12 @@ export function ResumeWysiwygEditor({
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const key = e.key.toLowerCase()
-      if (key === 'z' && !e.shiftKey) {
+      if (matchesShortcut(e, shortcuts.resume_undo)) {
         if (pastRef.current.length > 0) {
           e.preventDefault()
           handleUndo()
         }
-      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      } else if (matchesShortcut(e, shortcuts.resume_redo) || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')) {
         if (futureRef.current.length > 0) {
           e.preventDefault()
           handleRedo()
@@ -308,7 +308,7 @@ export function ResumeWysiwygEditor({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleRedo, handleUndo])
+  }, [handleRedo, handleUndo, shortcuts])
 
   const masterDiffItems = useMemo(() => {
     if (!doc) return []
@@ -1021,7 +1021,7 @@ export function ResumeWysiwygEditor({
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
             <button
               type="button"
-              title="撤销 (Ctrl+Z)"
+              title={`撤销 (${shortcuts.resume_undo})`}
               disabled={!historyMeta.canUndo}
               onClick={handleUndo}
               className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-1)] disabled:cursor-not-allowed disabled:opacity-35"
@@ -1031,7 +1031,7 @@ export function ResumeWysiwygEditor({
             <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
             <button
               type="button"
-              title="重做 (Ctrl+Y)"
+              title={`重做 (${shortcuts.resume_redo})`}
               disabled={!historyMeta.canRedo}
               onClick={handleRedo}
               className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-1)] disabled:cursor-not-allowed disabled:opacity-35"

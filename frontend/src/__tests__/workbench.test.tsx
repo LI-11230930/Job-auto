@@ -191,20 +191,28 @@ describe('Job-auto Frontend Workbench', () => {
     fireEvent.click(screen.getByText('Google Gemini（官方 Key）'))
     expect(screen.getByDisplayValue('gemini-3.8-flash')).toBeInTheDocument()
 
-    // Switch across remaining 5 tabs cleanly without crashing
-    fireEvent.click(screen.getByRole('button', { name: /求职画像/ }))
+    // Switch across grouped left-sidebar sections cleanly without crashing
+    fireEvent.click(screen.getByRole('button', { name: /^求职偏好$/ }))
     expect(screen.getByDisplayValue('计算机科学')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /筛选规则/ }))
     expect(screen.getByText(/最低展示阈值分/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /企业背调/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^企业背调$/ }))
     expect(screen.getByText('免费两层核验')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /通知提醒/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^云端同步$/ }))
+    expect(screen.getByText(/Cloudflare 零知识端到端加密中继/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^通知提醒$/ }))
     expect(screen.getByText(/通知提醒/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /外观主题/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^通用$/ }))
+    expect(screen.getByText(/通用与桌面端行为/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^快捷键$/ }))
+    expect(screen.getByText(/自定义快捷键/)).toBeInTheDocument()
+    expect(screen.getByText('Ctrl+K')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^外观$/ }))
     expect(screen.getByText('深色矿石空间')).toBeInTheDocument()
     expect(screen.getByText('浅色制图空间')).toBeInTheDocument()
     expect(screen.getByText('松石 · 矿物翡翠')).toBeInTheDocument()

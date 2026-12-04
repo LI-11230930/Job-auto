@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, Mail, Cloud } from 'lucide-react'
+import { Save, Cpu, SlidersHorizontal, ShieldCheck, BellRing, Palette, Mail, Cloud, Keyboard, Settings2 } from 'lucide-react'
 import { api, type AppSettingsPayload } from '../lib/api'
 import { cn } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
@@ -15,6 +15,8 @@ import {
 import { FilterRulesPanel } from './settings/FilterRulesPanel'
 import { RelaySettingsPanel } from './settings/RelaySettingsPanel'
 import { AppearanceSettingsPanel } from './settings/AppearanceSettingsPanel'
+import { GeneralSettingsPanel } from './settings/GeneralSettingsPanel'
+import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel'
 
 interface SettingsViewProps {
   onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
@@ -27,7 +29,15 @@ interface SettingsViewProps {
   onSettingsUpdated?: (next: AppSettingsPayload) => void
 }
 
-type SettingsSection = 'llm' | 'profile' | 'filter' | 'company' | 'notify' | 'relay' | 'appearance'
+type SettingsSection =
+  | 'general'
+  | 'appearance'
+  | 'shortcuts'
+  | 'llm'
+  | 'preferences'
+  | 'company'
+  | 'relay'
+  | 'notify'
 
 interface FilterRuleItem {
   id: string
@@ -292,14 +302,33 @@ export function SettingsView({
     }
   }
 
-  const tabs: { id: SettingsSection; label: string; icon: typeof Cpu }[] = [
-    { id: 'llm', label: 'AI 引擎', icon: Cpu },
-    { id: 'profile', label: '求职画像', icon: UserCheck },
-    { id: 'filter', label: '筛选规则', icon: SlidersHorizontal },
-    { id: 'company', label: '企业背调', icon: ShieldCheck },
-    { id: 'notify', label: '通知提醒', icon: BellRing },
-    { id: 'relay', label: '云端中继', icon: Cloud },
-    { id: 'appearance', label: '外观主题', icon: Palette },
+  const navGroups: {
+    group: string
+    items: { id: SettingsSection; label: string; icon: typeof Cpu }[]
+  }[] = [
+    {
+      group: '常规与交互',
+      items: [
+        { id: 'general', label: '通用', icon: Settings2 },
+        { id: 'appearance', label: '外观', icon: Palette },
+        { id: 'shortcuts', label: '快捷键', icon: Keyboard },
+      ],
+    },
+    {
+      group: 'AI 与求职引擎',
+      items: [
+        { id: 'llm', label: 'AI 模型', icon: Cpu },
+        { id: 'preferences', label: '求职偏好', icon: SlidersHorizontal },
+        { id: 'company', label: '企业背调', icon: ShieldCheck },
+      ],
+    },
+    {
+      group: '同步与提醒',
+      items: [
+        { id: 'relay', label: '云端同步', icon: Cloud },
+        { id: 'notify', label: '通知提醒', icon: BellRing },
+      ],
+    },
   ]
 
   const llmPresets = data?.llm_presets ?? []
@@ -312,42 +341,70 @@ export function SettingsView({
   const selectedKeyMasked =
     selectedPreset?.api_key_masked ?? (primaryProvider === activeSavedProvider ? data?.llm?.api_key_masked : '')
 
+  const instantSection = section === 'general' || section === 'appearance' || section === 'shortcuts'
+
   return (
-    <div className="mx-auto flex h-full w-full max-w-[900px] flex-col items-center gap-4 overflow-hidden">
-      {/* Top Centered Instrument Dial */}
-      <nav
-        aria-label="设置仪器舱分段"
-        className="reveal-block flex flex-wrap items-center justify-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shrink-0"
-      >
-        {tabs.map((t) => {
-          const Icon = t.icon
-          const active = section === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSection(t.id)}
+    <div className="mx-auto flex h-full w-full max-w-[1040px] flex-col gap-3.5 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden md:flex-row">
+        {/* Left Grouped Sidebar Navigation */}
+        <nav
+          aria-label="设置分组导航"
+          className="reveal-block flex shrink-0 flex-row gap-2 overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 md:w-[216px] md:flex-col md:overflow-y-auto md:overflow-x-hidden"
+        >
+          {navGroups.map((g, gi) => (
+            <div
+              key={g.group}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium cursor-pointer',
-                active
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]',
+                'flex shrink-0 flex-row items-center gap-1 md:flex-col md:items-stretch',
+                gi > 0 && 'md:mt-1 md:border-t md:border-[var(--border-subtle)] md:pt-2.5',
               )}
             >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          )
-        })}
-      </nav>
+              <div className="hidden px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] md:block">
+                {g.group}
+              </div>
+              {g.items.map((t) => {
+                const Icon = t.icon
+                const active = section === t.id
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSection(t.id)}
+                    className={cn(
+                      'inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors',
+                      active
+                        ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--accent-border)] shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-1)] hover:text-[var(--text-primary)]',
+                    )}
+                  >
+                    <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]')} />
+                    <span className="truncate">{t.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </nav>
 
-      {/* Center Modular Instrument Card */}
-      <section
-        className="reveal-block flex-1 min-h-0 w-full overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5"
-        style={{ animationDelay: '70ms' }}
-      >
-        {/* 1. AI 引擎 */}
-        {section === 'llm' && (
+        {/* Right Scrollable Settings Content Pane */}
+        <section
+          className="reveal-block min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5"
+          style={{ animationDelay: '70ms' }}
+        >
+          {/* 常规与交互：通用 */}
+          {section === 'general' && (
+            <GeneralSettingsPanel
+              onOpenOnboarding={onOpenOnboarding}
+              onResetClosePref={onResetClosePref}
+              onToast={onToast}
+            />
+          )}
+
+          {/* 常规与交互：快捷键 */}
+          {section === 'shortcuts' && <ShortcutsSettingsPanel onToast={onToast} />}
+
+          {/* AI 与求职引擎：AI 模型 */}
+          {section === 'llm' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -499,88 +556,89 @@ export function SettingsView({
           </div>
         )}
 
-        {/* 2. 求职画像 */}
-        {section === 'profile' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">求职画像与投递城市偏好</h2>
-                <p className="text-[12px] text-[var(--text-secondary)]">用于初筛打分、岗位城市匹配与简历关键词重排</p>
+        {/* AI 与求职引擎：求职偏好（基础画像 + 自定义筛选规则合并） */}
+        {section === 'preferences' && (
+          <div className="space-y-6">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">求职画像与投递城市偏好</h2>
+                  <p className="text-[12px] text-[var(--text-secondary)]">用于初筛打分、岗位城市匹配与简历关键词重排</p>
+                </div>
+                <Badge tone={data?.master?.loaded ? 'pass' : 'warn'}>
+                  {data?.master?.loaded ? `Master ${data.master.version_tag}` : '尚未导入 Master 简历'}
+                </Badge>
               </div>
-              <Badge tone={data?.master?.loaded ? 'pass' : 'warn'}>
-                {data?.master?.loaded ? `Master ${data.master.version_tag}` : '尚未导入 Master 简历'}
-              </Badge>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="text-[11.5px] text-[var(--text-muted)]">专业 / 核心方向</label>
+                  <input
+                    value={major}
+                    onChange={(e) => { setMajor(e.target.value); setDirty(true) }}
+                    placeholder="例如：信息管理与信息系统"
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11.5px] text-[var(--text-muted)]">预计毕业年份</label>
+                  <input
+                    type="number"
+                    value={gradYear}
+                    onChange={(e) => { setGradYear(Number(e.target.value)); setDirty(true) }}
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11.5px] text-[var(--text-muted)]">首选目标城市（逗号分隔）</label>
+                  <input
+                    value={primaryCities}
+                    onChange={(e) => { setPrimaryCities(e.target.value); setDirty(true) }}
+                    placeholder="北京, 上海, 深圳"
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11.5px] text-[var(--text-muted)]">备选城市（逗号分隔）</label>
+                  <input
+                    value={secondaryCities}
+                    onChange={(e) => { setSecondaryCities(e.target.value); setDirty(true) }}
+                    placeholder="杭州, 成都, 广州"
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-[11.5px] text-[var(--text-muted)]">全局排除关键词（逗号分隔）</label>
+                  <input
+                    value={excludedKws}
+                    onChange={(e) => { setExcludedKws(e.target.value); setDirty(true) }}
+                    placeholder="销售, 电销, 驻场"
+                    className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">专业 / 核心方向</label>
-                <input
-                  value={major}
-                  onChange={(e) => { setMajor(e.target.value); setDirty(true) }}
-                  placeholder="例如：信息管理与信息系统"
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">预计毕业年份</label>
-                <input
-                  type="number"
-                  value={gradYear}
-                  onChange={(e) => { setGradYear(Number(e.target.value)); setDirty(true) }}
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">首选目标城市（逗号分隔）</label>
-                <input
-                  value={primaryCities}
-                  onChange={(e) => { setPrimaryCities(e.target.value); setDirty(true) }}
-                  placeholder="北京, 上海, 深圳"
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">备选城市（逗号分隔）</label>
-                <input
-                  value={secondaryCities}
-                  onChange={(e) => { setSecondaryCities(e.target.value); setDirty(true) }}
-                  placeholder="杭州, 成都, 广州"
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-[11.5px] text-[var(--text-muted)]">全局排除关键词（逗号分隔）</label>
-                <input
-                  value={excludedKws}
-                  onChange={(e) => { setExcludedKws(e.target.value); setDirty(true) }}
-                  placeholder="销售, 电销, 驻场"
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                />
-              </div>
+            <div className="border-t border-[var(--border-subtle)] pt-5">
+              <FilterRulesPanel
+                cfEnabled={cfEnabled}
+                setCfEnabled={setCfEnabled}
+                cfMode={cfMode}
+                setCfMode={setCfMode}
+                cfBaseScore={cfBaseScore}
+                setCfBaseScore={setCfBaseScore}
+                cfMinScore={cfMinScore}
+                setCfMinScore={setCfMinScore}
+                cfRules={cfRules}
+                setCfRules={setCfRules}
+                recommendedRules={RECOMMENDED_FILTER_RULES}
+                fieldOptions={FIELD_OPTIONS}
+                actionOptions={ACTION_OPTIONS}
+                setDirty={setDirty}
+                onToast={onToast}
+              />
             </div>
           </div>
-        )}
-
-        {/* 3. 筛选规则 */}
-        {section === 'filter' && (
-          <FilterRulesPanel
-            cfEnabled={cfEnabled}
-            setCfEnabled={setCfEnabled}
-            cfMode={cfMode}
-            setCfMode={setCfMode}
-            cfBaseScore={cfBaseScore}
-            setCfBaseScore={setCfBaseScore}
-            cfMinScore={cfMinScore}
-            setCfMinScore={setCfMinScore}
-            cfRules={cfRules}
-            setCfRules={setCfRules}
-            recommendedRules={RECOMMENDED_FILTER_RULES}
-            fieldOptions={FIELD_OPTIONS}
-            actionOptions={ACTION_OPTIONS}
-            setDirty={setDirty}
-            onToast={onToast}
-          />
         )}
 
         {/* 4. 企业背调 */}
@@ -744,7 +802,7 @@ export function SettingsView({
           />
         )}
 
-        {/* 7. 外观主题 */}
+        {/* 常规与交互：外观 */}
         {section === 'appearance' && (
           <AppearanceSettingsPanel
             theme={theme}
@@ -753,12 +811,10 @@ export function SettingsView({
             onPaletteChange={onPaletteChange}
             splashCfg={splashCfg}
             updateSplashCfg={updateSplashCfg}
-            onOpenOnboarding={onOpenOnboarding}
-            onResetClosePref={onResetClosePref}
-            onToast={onToast}
           />
         )}
       </section>
+      </div>
 
       {/* Bottom Floating Save Bar */}
       <div
@@ -766,7 +822,11 @@ export function SettingsView({
         style={{ animationDelay: '120ms' }}
       >
         <span className="text-[12px] text-[var(--text-secondary)]">
-          {dirty ? '有未保存的本地配置修改' : '当前配置已与本机 YAML / .env 同步'}
+          {dirty
+            ? '有未保存的本地配置修改'
+            : instantSection
+              ? '外观、快捷键与常规偏好修改后即时生效'
+              : '当前配置已与本机 YAML / .env 同步'}
         </span>
         <Button variant="signal" size="sm" disabled={saving} onClick={() => void handleSave()}>
           <Save className="h-3.5 w-3.5" />

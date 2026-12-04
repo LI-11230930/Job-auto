@@ -1,4 +1,4 @@
-import { CheckCircle2, Download } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import {
   PALETTE_OPTIONS,
   SPLASH_CUSTOM_PRESETS,
@@ -8,7 +8,6 @@ import {
   type StudioTheme,
 } from '../../lib/palettes'
 import { cn } from '../../lib/utils'
-import { Button } from '../../components/ui/Button'
 
 interface AppearanceSettingsPanelProps {
   theme: StudioTheme
@@ -17,9 +16,6 @@ interface AppearanceSettingsPanelProps {
   onPaletteChange?: (next: StudioPalette) => void
   splashCfg: SplashThemeConfig
   updateSplashCfg: (next: SplashThemeConfig, toastText?: string) => void
-  onOpenOnboarding?: () => void
-  onResetClosePref?: () => void
-  onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
 }
 
 export function AppearanceSettingsPanel({
@@ -29,30 +25,7 @@ export function AppearanceSettingsPanel({
   onPaletteChange,
   splashCfg,
   updateSplashCfg,
-  onOpenOnboarding,
-  onResetClosePref,
-  onToast,
 }: AppearanceSettingsPanelProps) {
-  const handleCheckUpdates = async () => {
-    const bridge = window.jobAutoDesktop
-    if (bridge?.checkUpdates) {
-      const info = await bridge.checkUpdates()
-      if (info.ok && info.latest_tag) {
-        onToast(
-          info.has_update
-            ? `发现新版本 ${info.latest_tag}（当前 ${info.current_version}），即将打开下载`
-            : `当前已是最新版本 (${info.current_version})`,
-          info.has_update ? 'ok' : 'info',
-        )
-        const target = info.installer_url || info.html_url
-        if (info.has_update && target) window.open(target, '_blank', 'noopener,noreferrer')
-      } else {
-        onToast('暂未检测到 GitHub Release 新版本', 'info')
-      }
-      return
-    }
-    window.open('https://github.com/LI-11230930/Job-auto/releases', '_blank', 'noopener,noreferrer')
-  }
 
   return (
     <div className="space-y-5">
@@ -261,23 +234,6 @@ export function AppearanceSettingsPanel({
             </div>
           </div>
         )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-3">
-        {onOpenOnboarding && (
-          <Button variant="ghost" size="sm" onClick={onOpenOnboarding}>
-            重新体验初始化欢迎引导
-          </Button>
-        )}
-        {onResetClosePref && (
-          <Button variant="ghost" size="sm" onClick={onResetClosePref}>
-            重置关闭窗口时托盘/退出询问
-          </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={() => void handleCheckUpdates()}>
-          <Download className="h-3.5 w-3.5" />
-          检查 GitHub Release 新版
-        </Button>
       </div>
     </div>
   )
