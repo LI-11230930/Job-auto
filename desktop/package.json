@@ -1,6 +1,6 @@
 {
   "name": "job-auto-desktop",
-  "version": "1.8.0",
+  "version": "1.0.0",
   "description": "下一站 (NextStop) Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
   "main": "main.js",
   "scripts": {
