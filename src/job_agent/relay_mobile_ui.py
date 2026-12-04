@@ -368,7 +368,7 @@ _RELAY_MOBILE_TEMPLATE = r"""<!doctype html>
       </div>
 
       <div class="auth-footer">
-        <div class="privacy-note">云端仅暂存加密信封，口令只保留在当前页面内存，刷新即清空。</div>
+        <div class="privacy-note">账户名独立唯一，绑定后不可被其他密码重复占用；口令只保留在当前页面内存，刷新即清空。</div>
         <button type="button" class="btn-primary" id="btnPull">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>
@@ -666,20 +666,42 @@ _RELAY_MOBILE_TEMPLATE = r"""<!doctype html>
     });
   }
 
+  function formatRelayError(err, phase) {
+    const raw = String((err && err.message) || err || '');
+    const name = String((err && err.name) || '');
+    if (name === 'OperationError' || /OperationError/i.test(raw)) {
+      return '解密失败：账户名（配对 ID）或端到端密码不匹配，请核对后重试；如桌面端已更换密码，请先在桌面端重新「立即加密推送到云端」。';
+    }
+    if (/pairing_id_taken|已被占用|HTTP 409/i.test(raw)) {
+      return '该账户名已被占用且与当前密码不匹配，不允许重复使用或覆盖他人数据，请更换独立账户名或核对原密码。';
+    }
+    if (/HTTP 401|Unauthorized|鉴权/i.test(raw)) {
+      return '鉴权未通过：请确认账户名与端到端密码完整正确。';
+    }
+    if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
+      return '网络连接失败：无法连接云端中继服务，请检查网络后重试。';
+    }
+    return (phase === 'submit' ? '提交失败：' : '拉取或解密失败：') + (raw || '未知错误');
+  }
+
   async function pullAndDecrypt() {
     const btn = el('btnPull');
     try {
       const pairingId = (el('pid').value || '').trim();
       const secret = el('sec').value || '';
-      if (!pairingId) throw new Error('请输入设备配对 ID');
+      if (!pairingId) throw new Error('请输入设备配对 ID（账户名）');
       btn.disabled = true;
       showStatus('正在拉取云端密文并在本机浏览器解密...', '');
       const resp = await fetch(resolveBase() + '/pull-batch?pairing_id=' + encodeURIComponent(pairingId));
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) {
+        let errMsg = 'HTTP ' + resp.status;
+        try { const ej = await resp.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+        throw new Error(errMsg);
+      }
       const data = await resp.json();
       if (!data.envelope) {
         itemsCache = []; lastGeneratedAt = ''; renderJobs();
-        showStatus('云端当前没有该配对 ID 的待审密文批次。', '');
+        showStatus('云端当前没有该账户名的待审密文批次，请核对账户名或先在桌面端推送。', '');
         return;
       }
       const opened = await openEnvelope(data.envelope, secret);
@@ -688,7 +710,7 @@ _RELAY_MOBILE_TEMPLATE = r"""<!doctype html>
       renderJobs();
       showStatus('本地解密成功：共 ' + itemsCache.length + ' 条待审岗位（生成于 ' + lastGeneratedAt + '）。', 'ok');
     } catch (err) {
-      showStatus('拉取或解密失败：' + (err.message || err), 'err');
+      showStatus(formatRelayError(err, 'pull'), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -715,11 +737,15 @@ _RELAY_MOBILE_TEMPLATE = r"""<!doctype html>
       const resp = await fetch(resolveBase() + '/ack-actions', {
         method: 'POST', headers, body: JSON.stringify({ envelope }),
       });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) {
+        let errMsg = 'HTTP ' + resp.status;
+        try { const ej = await resp.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+        throw new Error(errMsg);
+      }
       showStatus('已加密回传 ' + actions.length + ' 条审批决定，回桌面端「下一站」点击「拉取手机端审批结果」即可同步入列。', 'ok');
       pendingActions.clear(); updateDock(); renderJobs();
     } catch (err) {
-      showStatus('提交失败：' + (err.message || err), 'err');
+      showStatus(formatRelayError(err, 'submit'), 'err');
     } finally {
       btn.disabled = false;
     }

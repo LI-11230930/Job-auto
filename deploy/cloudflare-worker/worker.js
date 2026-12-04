@@ -41,18 +41,18 @@ function extractBearerToken(request) {
   return m ? m[1].trim() : "";
 }
 
-async function verifyWriteAuth(request, env, pid, ttl) {
+async function verifyWriteAuth(request, env, pid) {
   const token = extractBearerToken(request);
   const configuredToken = String((env && env.RELAY_WRITE_TOKEN) || "").trim();
   if (configuredToken) {
     if (!token || !constantTimeEqual(token, configuredToken)) {
-      return jsonResponse({ status: "error", error: "Unauthorized write token" }, 401);
+      return jsonResponse({ status: "error", code: "unauthorized", error: "写入鉴权失败：无效的写令牌" }, 401);
     }
     return null;
   }
   if (!token || token.length < 32) {
     return jsonResponse(
-      { status: "error", error: "Missing Bearer write token (derived from pairing_id + passphrase)" },
+      { status: "error", code: "missing_auth", error: "缺少写入鉴权令牌（需由账户名与端到端密码派生）" },
       401,
     );
   }
@@ -60,11 +60,19 @@ async function verifyWriteAuth(request, env, pid, ttl) {
   const authKey = `auth:${pid}`;
   const existingHash = await env.RELAY_KV.get(authKey);
   if (!existingHash) {
-    await env.RELAY_KV.put(authKey, tokenHash, { expirationTtl: ttl });
+    // Legacy guard: if a batch already exists for this pairing_id without an auth record, still reserve permanently on first verified claim.
+    await env.RELAY_KV.put(authKey, tokenHash);
     return null;
   }
   if (!constantTimeEqual(tokenHash, existingHash)) {
-    return jsonResponse({ status: "error", error: "Unauthorized write token for pairing_id" }, 401);
+    return jsonResponse(
+      {
+        status: "error",
+        code: "pairing_id_taken",
+        error: "该账户名（pairing_id）已被占用，不允许重复使用，请更换独立账户名或核对原密码。",
+      },
+      409,
+    );
   }
   return null;
 }
@@ -537,7 +545,7 @@ function renderMobileHtml() {
       </div>
 
       <div class="auth-footer">
-        <div class="privacy-note">云端仅暂存加密信封，口令只保留在当前页面内存，刷新即清空。</div>
+        <div class="privacy-note">账户名独立唯一，绑定后不可被其他密码重复占用；口令只保留在当前页面内存，刷新即清空。</div>
         <button type="button" class="btn-primary" id="btnPull">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>
@@ -897,23 +905,45 @@ function renderMobileHtml() {
     });
   }
 
+  function formatRelayError(err, phase) {
+    const raw = String((err && err.message) || err || '');
+    const name = String((err && err.name) || '');
+    if (name === 'OperationError' || /OperationError/i.test(raw)) {
+      return '解密失败：账户名（配对 ID）或端到端密码不匹配，请核对后重试；如桌面端已更换密码，请先在桌面端重新「立即加密推送到云端」。';
+    }
+    if (/pairing_id_taken|已被占用|HTTP 409/i.test(raw)) {
+      return '该账户名已被占用且与当前密码不匹配，不允许重复使用或覆盖他人数据，请更换独立账户名或核对原密码。';
+    }
+    if (/HTTP 401|Unauthorized|鉴权/i.test(raw)) {
+      return '鉴权未通过：请确认账户名与端到端密码完整正确。';
+    }
+    if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
+      return '网络连接失败：无法连接云端中继服务，请检查网络后重试。';
+    }
+    return (phase === 'submit' ? '提交失败：' : '拉取或解密失败：') + (raw || '未知错误');
+  }
+
   async function pullAndDecrypt() {
     const btn = el('btnPull');
     try {
       const pairingId = (el('pid').value || '').trim();
       const secret = el('sec').value || '';
-      if (!pairingId) throw new Error('请输入设备配对 ID');
+      if (!pairingId) throw new Error('请输入设备配对 ID（账户名）');
       try { localStorage.setItem(PID_KEY, pairingId); } catch (_) {}
       btn.disabled = true;
       showStatus('正在拉取云端密文并在本机浏览器解密...', '');
       const resp = await fetch(window.location.origin + '/pull-batch?pairing_id=' + encodeURIComponent(pairingId));
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) {
+        let errMsg = 'HTTP ' + resp.status;
+        try { const ej = await resp.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+        throw new Error(errMsg);
+      }
       const data = await resp.json();
       if (!data.envelope) {
         itemsCache = [];
         lastGeneratedAt = '';
         renderJobs();
-        showStatus('云端当前没有该配对 ID 的待审密文批次。', '');
+        showStatus('云端当前没有该账户名的待审密文批次，请核对账户名或先在桌面端推送。', '');
         return;
       }
       const opened = await openEnvelope(data.envelope, secret);
@@ -922,7 +952,7 @@ function renderMobileHtml() {
       renderJobs();
       showStatus('本地解密成功：共 ' + itemsCache.length + ' 条待审岗位（生成于 ' + lastGeneratedAt + '）。', 'ok');
     } catch (err) {
-      showStatus('拉取或解密失败：' + (err.message || err), 'err');
+      showStatus(formatRelayError(err, 'pull'), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -952,13 +982,17 @@ function renderMobileHtml() {
         method: 'POST', headers,
         body: JSON.stringify({ envelope }),
       });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) {
+        let errMsg = 'HTTP ' + resp.status;
+        try { const ej = await resp.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+        throw new Error(errMsg);
+      }
       showStatus('已加密回传 ' + actions.length + ' 条审批决定，回桌面端「下一站」点击「拉取手机端审批结果」即可同步入列。', 'ok');
       pendingActions.clear();
       updateDock();
       renderJobs();
     } catch (err) {
-      showStatus('提交失败：' + (err.message || err), 'err');
+      showStatus(formatRelayError(err, 'submit'), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -1001,6 +1035,47 @@ export default {
       return jsonResponse({ status: "error", error: "Missing RELAY_KV namespace binding" }, 500);
     }
 
+    if (request.method === "GET" && path === "/check-pairing") {
+      const pid = cleanPairingId(url.searchParams.get("pairing_id"));
+      if (!pid) {
+        return jsonResponse({ status: "error", code: "invalid_pairing_id", error: "账户名格式无效（仅支持字母、数字、点、下划线、短横线）" }, 400);
+      }
+      const existingHash = await env.RELAY_KV.get(`auth:${pid}`);
+      if (!existingHash) {
+        const existingBatch = await env.RELAY_KV.get(`batch:${pid}`);
+        if (!existingBatch) {
+          return jsonResponse({ status: "ok", state: "available", pairing_id: pid, message: "该账户名可用" });
+        }
+        return jsonResponse(
+          {
+            status: "conflict",
+            state: "taken",
+            code: "pairing_id_taken",
+            pairing_id: pid,
+            error: "该账户名（pairing_id）已被占用，不允许重复使用，请更换独立账户名或核对原密码。",
+          },
+          409,
+        );
+      }
+      const token = extractBearerToken(request);
+      if (token && token.length >= 32) {
+        const tokenHash = await sha256Hex(token);
+        if (constantTimeEqual(tokenHash, existingHash)) {
+          return jsonResponse({ status: "ok", state: "owned", pairing_id: pid, message: "账户名校验通过" });
+        }
+      }
+      return jsonResponse(
+        {
+          status: "conflict",
+          state: "taken",
+          code: "pairing_id_taken",
+          pairing_id: pid,
+          error: "该账户名（pairing_id）已被占用，不允许重复使用，请更换独立账户名或核对原密码。",
+        },
+        409,
+      );
+    }
+
     if (request.method === "POST" && path === "/push-batch") {
       const raw = await request.text();
       if (raw.length > MAX_BODY_BYTES) {
@@ -1013,7 +1088,7 @@ export default {
         return jsonResponse({ status: "error", error: "Invalid AES-256-GCM envelope or pairing_id" }, 400);
       }
       const ttl = resolveTtlSeconds(body.ttl_days);
-      const authErr = await verifyWriteAuth(request, env, pid, ttl);
+      const authErr = await verifyWriteAuth(request, env, pid);
       if (authErr) return authErr;
       await env.RELAY_KV.put(`batch:${pid}`, JSON.stringify(envelope), { expirationTtl: ttl });
       return jsonResponse({ status: "ok", pairing_id: pid, ttl_seconds: ttl });
@@ -1038,7 +1113,7 @@ export default {
       if (!pid || !envelope || envelope.alg !== "AES-256-GCM" || !envelope.ciphertext) {
         return jsonResponse({ status: "error", error: "Invalid AES-256-GCM envelope or pairing_id" }, 400);
       }
-      const authErr = await verifyWriteAuth(request, env, pid, 7 * 86400);
+      const authErr = await verifyWriteAuth(request, env, pid);
       if (authErr) return authErr;
       const existing = (await env.RELAY_KV.get(`actions:${pid}`, { type: "json" })) || [];
       const queue = Array.isArray(existing) ? existing.slice(-19) : [existing];

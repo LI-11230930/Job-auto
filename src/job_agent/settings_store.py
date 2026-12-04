@@ -623,6 +623,26 @@ def save_app_settings(
         if rin.get("auto_fallback_to_email") is not None:
             sec["auto_fallback_to_email"] = bool(rin["auto_fallback_to_email"])
         sec["relay_secret_env"] = str(rin.get("relay_secret_env") or sec.get("relay_secret_env") or "CLOUD_RELAY_SECRET").strip()
+
+        # Enforce globally unique pairing_id (account name) when remote cloud relay is enabled
+        eff_enabled = bool(sec.get("enabled"))
+        eff_provider = str(sec.get("provider") or "none")
+        eff_endpoint = str(sec.get("endpoint_url") or "").strip()
+        eff_pid = str(sec.get("pairing_id") or "").strip()
+        eff_secret = str(rin.get("relay_secret") or "").strip() or os.environ.get(sec["relay_secret_env"], "").strip()
+        if eff_enabled and eff_provider != "none" and eff_endpoint.startswith(("https://", "http://")) and eff_pid:
+            if not re.match(r"^[a-zA-Z0-9._-]{1,96}$", eff_pid):
+                raise ValueError("账户名（pairing_id）格式无效，仅支持 1-96 位字母、数字、点、下划线或短横线。")
+            from .cloud_relay import verify_remote_pairing_ownership
+
+            chk = verify_remote_pairing_ownership(eff_endpoint, eff_pid, eff_secret)
+            if chk.get("state") == "taken":
+                raise ValueError(
+                    str(chk.get("error") or "该账户名（pairing_id）已被占用，不允许重复使用，请更换独立账户名或核对原密码。")
+                )
+            if chk.get("state") == "invalid":
+                raise ValueError(str(chk.get("error") or "账户名（pairing_id）格式无效。"))
+
         raw_cfg["cloud_relay"] = sec
         if rin.get("relay_secret"):
             env_updates[sec["relay_secret_env"]] = str(rin["relay_secret"]).strip()

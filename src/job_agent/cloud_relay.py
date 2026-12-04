@@ -173,6 +173,45 @@ class HttpCloudRelayClient:
         except (httpx.HTTPError, OSError, ValueError) as exc:
             return {"status": "unreachable", "mode": self.mode, "configured": True, "error": str(exc)}
 
+    @staticmethod
+    def _extract_error_message(resp: httpx.Response) -> str:
+        try:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("error"):
+                return str(data["error"])
+        except ValueError:
+            pass
+        return f"HTTP {resp.status_code}"
+
+    def check_pairing(self, pairing_id: str, *, auth_token: str = "") -> dict[str, Any]:
+        """Check whether a pairing_id is available or owned by the caller's derived auth token."""
+        try:
+            with httpx.Client(trust_env=False, timeout=min(self.timeout, 8.0)) as client:
+                r = client.get(
+                    f"{self.endpoint_url}/check-pairing",
+                    params={"pairing_id": pairing_id},
+                    headers=self._auth_headers(auth_token),
+                )
+                if r.status_code == 409:
+                    return {
+                        "status": "conflict",
+                        "state": "taken",
+                        "error": self._extract_error_message(r),
+                    }
+                if r.status_code == 404:
+                    return {"status": "unsupported", "state": "unknown"}
+                if r.status_code == 400:
+                    return {
+                        "status": "invalid",
+                        "state": "invalid",
+                        "error": self._extract_error_message(r),
+                    }
+                r.raise_for_status()
+                data = r.json()
+                return data if isinstance(data, dict) else {"status": "ok", "state": "available"}
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            return {"status": "unreachable", "state": "unknown", "error": str(exc)}
+
     def push_batch(self, envelope: dict[str, Any], *, auth_token: str = "") -> dict[str, Any]:
         with httpx.Client(trust_env=False, timeout=self.timeout) as client:
             r = client.post(
@@ -180,6 +219,8 @@ class HttpCloudRelayClient:
                 json={"ttl_days": self.ttl_days, "envelope": envelope},
                 headers=self._auth_headers(auth_token),
             )
+            if r.status_code in (401, 409):
+                raise ValueError(self._extract_error_message(r))
             r.raise_for_status()
             return r.json()
 
@@ -196,6 +237,8 @@ class HttpCloudRelayClient:
                 json={"envelope": envelope},
                 headers=self._auth_headers(auth_token),
             )
+            if r.status_code in (401, 409):
+                raise ValueError(self._extract_error_message(r))
             r.raise_for_status()
             return r.json()
 
@@ -204,6 +247,21 @@ class HttpCloudRelayClient:
             r = client.get(f"{self.endpoint_url}/pull-actions", params={"pairing_id": pairing_id})
             r.raise_for_status()
             return r.json()
+
+
+def verify_remote_pairing_ownership(
+    endpoint_url: str,
+    pairing_id: str,
+    secret: str,
+) -> dict[str, Any]:
+    """Verify against a remote relay that pairing_id is either unclaimed or owned by secret."""
+    clean_ep = (endpoint_url or "").strip().rstrip("/")
+    clean_pid = (pairing_id or "").strip()
+    if not clean_ep.startswith(("https://", "http://")) or not clean_pid:
+        return {"status": "skipped", "state": "unknown"}
+    token = derive_relay_auth_token(secret, clean_pid) if (secret or "").strip() else ""
+    client = HttpCloudRelayClient(clean_ep, timeout=6.0)
+    return client.check_pairing(clean_pid, auth_token=token)
 
 
 def build_relay_client(

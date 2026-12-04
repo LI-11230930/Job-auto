@@ -1057,13 +1057,16 @@ export function SettingsView({
                 <input
                   type="text"
                   value={relayPairingId}
-                  placeholder="电脑端与手机端填写一致的账户名"
+                  placeholder="电脑端与手机端填写一致的独立账户名"
                   onChange={(e) => {
                     setRelayPairingId(e.target.value)
                     setDirty(true)
                   }}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                 />
+                <span className="block text-[10.5px] text-[var(--text-muted)]">
+                  账户名全网独立唯一：首次绑定后不可被其他密码重复使用，保存时自动校验。
+                </span>
               </label>
 
               <label className="space-y-1 text-[12px]">
