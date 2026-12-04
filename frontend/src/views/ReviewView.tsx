@@ -23,9 +23,17 @@ interface ReviewViewProps {
   onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
   onCountsChange?: () => void
   refreshSignal?: number
+  focusPackageId?: number | null
+  onFocusPackageConsumed?: () => void
 }
 
-export function ReviewView({ onToast, onCountsChange, refreshSignal = 0 }: ReviewViewProps) {
+export function ReviewView({
+  onToast,
+  onCountsChange,
+  refreshSignal = 0,
+  focusPackageId = null,
+  onFocusPackageConsumed,
+}: ReviewViewProps) {
   const [packages, setPackages] = useState<PackageSummary[]>([])
   const [campusCount, setCampusCount] = useState(0)
   const [internCount, setInternCount] = useState(0)
@@ -141,9 +149,24 @@ export function ReviewView({ onToast, onCountsChange, refreshSignal = 0 }: Revie
   }, [activePkg, verifyingCompany, onToast])
 
   useEffect(() => {
+    if (!focusPackageId) return
+    setSelectedId(focusPackageId)
+    onFocusPackageConsumed?.()
+  }, [focusPackageId, onFocusPackageConsumed])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) {
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) {
         return
       }
       if (e.key === 'j' || e.key === 'ArrowRight') {

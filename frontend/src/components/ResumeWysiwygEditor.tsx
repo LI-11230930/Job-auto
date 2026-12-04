@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
   Download,
+  GitCompare,
+  History,
   LayoutTemplate,
   Palette,
   Plus,
+  Redo2,
+  RotateCcw,
   Save,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Type,
+  Undo2,
   X,
 } from 'lucide-react'
 import { api, type ResumeDocumentData } from '../lib/api'
@@ -106,8 +111,17 @@ function buildPrintableHtml(canvasEl: HTMLElement, fontCss: string): string {
   clone.style.transform = 'none'
   clone.style.width = '210mm'
   clone.style.minHeight = '294mm'
-  // Strip interactive-only editor chrome before printing to A4 PDF
+  // Strip interactive-only editor chrome and diff highlights before printing to A4 PDF
   clone.querySelectorAll('[data-editor-only="true"]').forEach((el) => el.remove())
+  clone.querySelectorAll('[data-diff-styled="true"]').forEach((el) => {
+    const h = el as HTMLElement
+    h.style.backgroundColor = ''
+    h.style.borderLeft = ''
+    h.style.paddingLeft = ''
+    h.style.paddingTop = ''
+    h.style.paddingBottom = ''
+    h.style.borderRadius = ''
+  })
   clone.querySelectorAll('[contenteditable]').forEach((el) => {
     el.removeAttribute('contenteditable')
     el.removeAttribute('role')
@@ -149,22 +163,39 @@ export function ResumeWysiwygEditor({
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [polishingId, setPolishingId] = useState<string | null>(null)
-  const [openTool, setOpenTool] = useState<'template' | 'spacing' | 'font' | 'skin' | 'ats' | null>(null)
+  const [openTool, setOpenTool] = useState<'template' | 'spacing' | 'font' | 'skin' | 'ats' | 'history' | null>(null)
+  const [diffHighlight, setDiffHighlight] = useState(false)
+  const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false, steps: 0 })
   const [canvasScale, setCanvasScale] = useState(0.76)
   const [measuredHeight, setMeasuredHeight] = useState(0)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
+  const initialDocRef = useRef<ResumeDocumentData | null>(null)
+  const pastRef = useRef<ResumeDocumentData[]>([])
+  const futureRef = useRef<ResumeDocumentData[]>([])
+
+  const syncHistoryMeta = useCallback(() => {
+    setHistoryMeta({
+      canUndo: pastRef.current.length > 0,
+      canRedo: futureRef.current.length > 0,
+      steps: pastRef.current.length,
+    })
+  }, [])
 
   useEffect(() => {
     let active = true
     setLoading(true)
     setOpenTool(null)
+    pastRef.current = []
+    futureRef.current = []
+    syncHistoryMeta()
     void api
       .fetchPackageResumeDoc(packageId, initialTemplateId)
       .then((res) => {
         if (!active) return
         setDoc(res.doc)
+        initialDocRef.current = structuredClone(res.doc)
         setAts(res.ats_report ?? null)
       })
       .catch((err) => {
@@ -176,7 +207,7 @@ export function ResumeWysiwygEditor({
     return () => {
       active = false
     }
-  }, [packageId, initialTemplateId, onToast])
+  }, [packageId, initialTemplateId, onToast, syncHistoryMeta])
 
   // Auto-scale 794px A4 sheet cleanly inside available container width
   useEffect(() => {
@@ -198,9 +229,115 @@ export function ResumeWysiwygEditor({
     setMeasuredHeight(Math.round(pageRef.current.scrollHeight))
   }, [doc])
 
-  const patchDoc = useCallback((updater: (prev: ResumeDocumentData) => ResumeDocumentData) => {
-    setDoc((prev) => (prev ? updater(prev) : prev))
-  }, [])
+  const patchDoc = useCallback(
+    (updater: (prev: ResumeDocumentData) => ResumeDocumentData) => {
+      setDoc((prev) => {
+        if (!prev) return prev
+        const next = updater(prev)
+        if (next === prev) return prev
+        pastRef.current = [...pastRef.current.slice(-39), structuredClone(prev)]
+        futureRef.current = []
+        syncHistoryMeta()
+        return next
+      })
+    },
+    [syncHistoryMeta],
+  )
+
+  const handleUndo = useCallback(() => {
+    setDoc((prev) => {
+      if (!prev || pastRef.current.length === 0) return prev
+      const previous = pastRef.current[pastRef.current.length - 1]
+      pastRef.current = pastRef.current.slice(0, -1)
+      futureRef.current = [structuredClone(prev), ...futureRef.current.slice(0, 39)]
+      syncHistoryMeta()
+      return previous
+    })
+  }, [syncHistoryMeta])
+
+  const handleRedo = useCallback(() => {
+    setDoc((prev) => {
+      if (!prev || futureRef.current.length === 0) return prev
+      const next = futureRef.current[0]
+      futureRef.current = futureRef.current.slice(1)
+      pastRef.current = [...pastRef.current.slice(-39), structuredClone(prev)]
+      syncHistoryMeta()
+      return next
+    })
+  }, [syncHistoryMeta])
+
+  const handleRollbackInitial = useCallback(() => {
+    if (!initialDocRef.current) return
+    patchDoc(() => structuredClone(initialDocRef.current!))
+    onToast('已回滚至本岗位初始定制版本（可 Ctrl+Z 撤销）', 'ok')
+  }, [onToast, patchDoc])
+
+  const handleResetToMasterBullets = useCallback(() => {
+    patchDoc((prev) => ({
+      ...prev,
+      internships: prev.internships.map((exp) => ({
+        ...exp,
+        bullets: exp.bullets.map((b) => (b.original?.trim() ? { ...b, text: b.original } : b)),
+      })),
+      projects: prev.projects.map((exp) => ({
+        ...exp,
+        bullets: exp.bullets.map((b) => (b.original?.trim() ? { ...b, text: b.original } : b)),
+      })),
+    }))
+    onToast('已将全部经历条目还原为基础母版原文（可 Ctrl+Z 撤销）', 'info')
+  }, [onToast, patchDoc])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        if (pastRef.current.length > 0) {
+          e.preventDefault()
+          handleUndo()
+        }
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (futureRef.current.length > 0) {
+          e.preventDefault()
+          handleRedo()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleRedo, handleUndo])
+
+  const masterDiffItems = useMemo(() => {
+    if (!doc) return []
+    const rows: {
+      section: 'internships' | 'projects'
+      expId: string
+      org: string
+      bulletId: string
+      original: string
+      current: string
+    }[] = []
+    ;(['internships', 'projects'] as const).forEach((sec) => {
+      doc[sec].forEach((exp) => {
+        exp.bullets.forEach((b) => {
+          if (b.original && b.original.trim() && b.original.trim() !== b.text.trim()) {
+            rows.push({
+              section: sec,
+              expId: exp.id,
+              org: exp.org,
+              bulletId: b.id,
+              original: b.original,
+              current: b.text,
+            })
+          }
+        })
+      })
+    })
+    return rows
+  }, [doc])
 
   const handleSaveAndExport = async () => {
     if (!doc || !pageRef.current) return
@@ -552,8 +689,37 @@ export function ResumeWysiwygEditor({
               </div>
 
               <ul style={{ marginTop: '4px', paddingLeft: '16px', listStyleType: 'disc' }}>
-                {exp.bullets.map((b) => (
-                  <li key={b.id} className="group/b relative pr-14" style={{ marginBottom: '3px', color: '#334155' }}>
+                {exp.bullets.map((b) => {
+                  const isModifiedFromMaster = Boolean(b.original?.trim() && b.original.trim() !== b.text.trim())
+                  const showDiff = diffHighlight && isModifiedFromMaster
+                  return (
+                  <li
+                    key={b.id}
+                    data-diff-styled={showDiff ? 'true' : undefined}
+                    className="group/b relative pr-14"
+                    style={{
+                      marginBottom: '3px',
+                      color: '#334155',
+                      ...(showDiff
+                        ? {
+                            backgroundColor: 'rgba(16, 185, 129, 0.09)',
+                            borderLeft: '2.5px solid #059669',
+                            paddingLeft: '6px',
+                            paddingTop: '1px',
+                            paddingBottom: '1px',
+                            borderRadius: '4px',
+                          }
+                        : {}),
+                    }}
+                  >
+                    {showDiff && (
+                      <span
+                        data-editor-only="true"
+                        className="mr-1 inline-block rounded bg-emerald-600/15 px-1 py-0.2 text-[9px] font-semibold text-emerald-700"
+                      >
+                        已改写
+                      </span>
+                    )}
                     <EditableText
                       multiline
                       value={b.text}
@@ -599,7 +765,8 @@ export function ResumeWysiwygEditor({
                       </button>
                     </span>
                   </li>
-                ))}
+                  )
+                })}
               </ul>
               <button
                 type="button"
@@ -820,6 +987,58 @@ export function ResumeWysiwygEditor({
               ATS {ats.coverage_pct}%
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setDiffHighlight((v) => !v)}
+            title="高亮显示相对基础母版简历改写过的条目（导出 PDF 时自动隐藏）"
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors',
+              diffHighlight
+                ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:border-[var(--accent-border)]',
+            )}
+          >
+            <GitCompare className="h-3.5 w-3.5" />
+            母版差异{masterDiffItems.length > 0 ? ` (${masterDiffItems.length})` : ''}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpenTool((prev) => (prev === 'history' ? null : 'history'))}
+            title="对比母版差异并一键回滚"
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors',
+              openTool === 'history'
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:border-[var(--accent-border)]',
+            )}
+          >
+            <History className="h-3.5 w-3.5" />
+            版本回滚
+          </button>
+
+          <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
+            <button
+              type="button"
+              title="撤销 (Ctrl+Z)"
+              disabled={!historyMeta.canUndo}
+              onClick={handleUndo}
+              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-1)] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
+            <button
+              type="button"
+              title="重做 (Ctrl+Y)"
+              disabled={!historyMeta.canRedo}
+              onClick={handleRedo}
+              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-1)] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -857,6 +1076,76 @@ export function ResumeWysiwygEditor({
         {/* Popover Panels */}
         {openTool && (
           <div className="absolute left-3 right-3 top-full z-30 mt-1.5 rounded-2xl border border-[var(--border-strong)] bg-white p-3.5 shadow-2xl dark:bg-slate-900">
+            {openTool === 'history' && (
+              <div className="space-y-3 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[var(--text-primary)]">
+                      历史版本对比与回滚（已记录 {historyMeta.steps} 步可撤销编辑）
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      共 {masterDiffItems.length} 条经历相对基础母版有定制改写；所有回滚均支持 Ctrl+Z 撤销。
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button variant="secondary" size="xs" onClick={handleRollbackInitial}>
+                      <RotateCcw className="h-3 w-3" />
+                      回滚至初始定制版
+                    </Button>
+                    <Button variant="ghost" size="xs" onClick={handleResetToMasterBullets}>
+                      还原全部母版原文
+                    </Button>
+                  </div>
+                </div>
+                {masterDiffItems.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-4 text-center text-[11.5px] text-[var(--text-muted)]">
+                    当前经历条目与基础母版完全一致，暂无差异改写。
+                  </div>
+                ) : (
+                  <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
+                    {masterDiffItems.map((item) => (
+                      <div
+                        key={item.bulletId}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-2.5"
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[var(--text-primary)]">{item.org}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              patchDoc((prev) => ({
+                                ...prev,
+                                [item.section]: prev[item.section].map((exp) =>
+                                  exp.id === item.expId
+                                    ? {
+                                        ...exp,
+                                        bullets: exp.bullets.map((b) =>
+                                          b.id === item.bulletId ? { ...b, text: item.original } : b,
+                                        ),
+                                      }
+                                    : exp,
+                                ),
+                              }))
+                              onToast('已恢复该条目为基础母版原文', 'info')
+                            }}
+                            className="cursor-pointer rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          >
+                            恢复此条原文
+                          </button>
+                        </div>
+                        <div className="rounded-lg bg-rose-500/8 px-2 py-1 text-[11px] text-rose-700 line-through dark:text-rose-300">
+                          母版：{item.original}
+                        </div>
+                        <div className="mt-1 rounded-lg bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-800 dark:text-emerald-200">
+                          当前：{item.current}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {openTool === 'template' && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {templates.map((item) => {

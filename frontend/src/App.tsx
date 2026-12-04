@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import {
   ArrowRight,
@@ -35,16 +35,28 @@ import { AmbientBackdrop } from './components/AmbientBackdrop'
 import { RibbonLogo } from './components/RibbonLogo'
 import { GlowButton } from './components/primitives/GlowButton'
 import { StatusBadge } from './components/primitives/StatusBadge'
-import { CommandPalette, type NavTab } from './components/ui/CommandPalette'
+import { CommandPalette, type NavTab, type QuickActionKind } from './components/ui/CommandPalette'
 import { ToastStack, type ToastMessage } from './components/ui/Toast'
 import { SpatialHubView } from './views/SpatialHubView'
-import { TodayView } from './views/TodayView'
-import { ReviewView } from './views/ReviewView'
-import { DataDashboardView } from './views/DataDashboardView'
-import { QueueView } from './views/QueueView'
-import { InsightsView } from './views/InsightsView'
-import { InboxView } from './views/InboxView'
-import { SettingsView } from './views/SettingsView'
+
+const TodayView = lazy(() => import('./views/TodayView').then((m) => ({ default: m.TodayView })))
+const ReviewView = lazy(() => import('./views/ReviewView').then((m) => ({ default: m.ReviewView })))
+const DataDashboardView = lazy(() => import('./views/DataDashboardView').then((m) => ({ default: m.DataDashboardView })))
+const QueueView = lazy(() => import('./views/QueueView').then((m) => ({ default: m.QueueView })))
+const InsightsView = lazy(() => import('./views/InsightsView').then((m) => ({ default: m.InsightsView })))
+const InboxView = lazy(() => import('./views/InboxView').then((m) => ({ default: m.InboxView })))
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })))
+
+function ViewLoadingFallback() {
+  return (
+    <div className="flex h-full min-h-[260px] items-center justify-center">
+      <div className="inline-flex items-center gap-2.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-[12.5px] text-[var(--text-secondary)] shadow-sm">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />
+        正在加载工作台模块...
+      </div>
+    </div>
+  )
+}
 
 export type { StudioTheme, StudioPalette } from './lib/palettes'
 export type AppStage = 'onboarding_settings' | 'hub' | 'dashboard'
@@ -58,6 +70,16 @@ declare global {
       setClosePreference: (pref: 'ask' | 'tray' | 'quit') => Promise<{ closeAction?: string }>
       getClosePreference: () => Promise<{ closeAction?: string }>
       onCloseConfirmRequested: (cb: () => void) => () => void
+      checkUpdates?: () => Promise<{
+        ok?: boolean
+        current_version?: string
+        latest_tag?: string | null
+        has_update?: boolean
+        installer_url?: string | null
+        html_url?: string
+        error?: string
+      }>
+      openExternal?: (url: string) => Promise<unknown>
     }
   }
 }
@@ -100,6 +122,7 @@ export function App() {
     return localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1' ? 'hub' : 'onboarding_settings'
   })
   const [activeTab, setActiveTab] = useState<NavTab>(() => parseTabFromHash() ?? 'today')
+  const [focusPackageId, setFocusPackageId] = useState<number | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [refreshSignal, setRefreshSignal] = useState(0)
@@ -214,17 +237,39 @@ export function App() {
     }
   }, [])
 
-  // Global keyboard shortcuts (Ctrl/Cmd+K)
+  // Global keyboard shortcuts (Ctrl/Cmd+K, Alt+0..7, Alt+D)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setCmdOpen((open) => !open)
+        return
+      }
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const k = e.key.toLowerCase()
+        if (k === '0') {
+          e.preventDefault()
+          openHub()
+        } else if (k >= '1' && k <= '7') {
+          const tab = VALID_TABS[Number(k) - 1]
+          if (tab) {
+            e.preventDefault()
+            navigateTab(tab)
+          }
+        } else if (k === 'd') {
+          e.preventDefault()
+          handleThemeChange(theme === 'dark' ? 'light' : 'dark')
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [handleThemeChange, navigateTab, openHub, theme])
 
   // Listen to Electron close request -> render frosted modal
   useEffect(() => {
@@ -236,7 +281,7 @@ export function App() {
   }, [])
 
   const handleQuickAction = useCallback(
-    async (action: 'seed' | 'expand' | 'batch_check' | 'archive_expired' | 'prepare_delivery') => {
+    async (action: QuickActionKind) => {
       if (syncing) return
       setSyncing(true)
       try {
@@ -246,6 +291,39 @@ export function App() {
         } else if (action === 'expand') {
           await api.triggerExpandOnly()
           addToast('增量岗位采集任务已完成', 'ok')
+        } else if (action === 'sync_all') {
+          const res = await api.triggerSyncAllSources()
+          addToast(`全源深度采岗完成：新增 ${res.total_inserted ?? 0} 条、更新 ${res.total_updated ?? 0} 条岗位`, 'ok')
+        } else if (action === 'relay_push') {
+          const res = await api.pushRelay(20)
+          if (res.error) addToast(res.error, 'error')
+          else addToast(`已加密推送 ${res.pushed_count ?? 0} 份待审岗位至云端中继`, 'ok')
+        } else if (action === 'relay_pull') {
+          const res = await api.pullRelay()
+          if (res.error) addToast(res.error, 'error')
+          else addToast(`已同步手机端审批结果：应用 ${res.applied_count ?? 0} 条决策`, 'ok')
+        } else if (action === 'check_updates') {
+          const bridge = window.jobAutoDesktop
+          if (bridge?.checkUpdates) {
+            const info = await bridge.checkUpdates()
+            if (info.ok && info.latest_tag) {
+              addToast(
+                info.has_update
+                  ? `发现新版本 ${info.latest_tag}（当前 ${info.current_version}），即将打开下载页`
+                  : `当前已是最新版本 (${info.current_version})`,
+                info.has_update ? 'ok' : 'info',
+              )
+              const targetUrl = info.installer_url || info.html_url
+              if (info.has_update && targetUrl) {
+                window.open(targetUrl, '_blank', 'noopener,noreferrer')
+              }
+            } else {
+              addToast('暂未检测到已发布的 GitHub Release，可稍后重试', 'info')
+            }
+          } else {
+            window.open('https://github.com/LI-11230930/Job-auto/releases', '_blank', 'noopener,noreferrer')
+          }
+          return
         } else if (action === 'batch_check') {
           const res = await api.batchFreeCompanyCheck(50)
           addToast(`已核验 ${res.processed ?? 0} 家企业风控信息`, 'ok')
@@ -577,15 +655,21 @@ export function App() {
                         </GlowButton>
                       </div>
                       <div className="min-h-0 flex-1">
-                        <SettingsView
-                          onToast={addToast}
-                          theme={theme}
-                          onThemeChange={handleThemeChange}
-                          palette={palette}
-                          onPaletteChange={handlePaletteChange}
-                          onOpenOnboarding={() => setStage('onboarding_settings')}
-                          onResetClosePref={() => void handleResetClosePref()}
-                        />
+                        <Suspense fallback={<ViewLoadingFallback />}>
+                          <SettingsView
+                            onToast={addToast}
+                            theme={theme}
+                            onThemeChange={handleThemeChange}
+                            palette={palette}
+                            onPaletteChange={handlePaletteChange}
+                            onOpenOnboarding={() => setStage('onboarding_settings')}
+                            onResetClosePref={() => void handleResetClosePref()}
+                            onSettingsUpdated={(next) => {
+                              setSettingsSnap(next)
+                              setRefreshSignal((n) => n + 1)
+                            }}
+                          />
+                        </Suspense>
                       </div>
                     </motion.section>
                   )}
@@ -623,57 +707,65 @@ export function App() {
                       transition={MORPH_SPRING}
                       className="h-full"
                     >
-                      {activeTab === 'today' && (
-                        <TodayView
-                          onToast={addToast}
-                          onNavigate={navigateTab}
-                          onRefreshHub={syncHubMetrics}
-                          pendingCount={pendingCount}
-                          queueCount={queueCount}
-                          activeJobs={activeJobs}
-                          recent24h={recent24h}
-                          llmProviderLabel={llmLabel}
-                          llmModel={llmModel}
-                          llmKeySet={llmKeySet}
-                          masterLoaded={masterLoaded}
-                          masterVersion={masterVersion}
-                          relayEnabled={relayEnabled}
-                        />
-                      )}
-                      {activeTab === 'review' && (
-                        <ReviewView
-                          onToast={addToast}
-                          onCountsChange={() => void syncHubMetrics()}
-                          refreshSignal={refreshSignal}
-                        />
-                      )}
-                      {activeTab === 'data' && <DataDashboardView onToast={addToast} theme={theme} />}
-                      {activeTab === 'queue' && <QueueView onToast={addToast} />}
-                      {activeTab === 'insights' && (
-                        <InsightsView
-                          onToast={addToast}
-                          theme={theme}
-                          onQuickAction={(action) => void handleQuickAction(action)}
-                        />
-                      )}
-                      {activeTab === 'inbox' && (
-                        <InboxView
-                          onToast={addToast}
-                          onNavigate={navigateTab}
-                          onUnreadChange={setUnreadCount}
-                        />
-                      )}
-                      {activeTab === 'settings' && (
-                        <SettingsView
-                          onToast={addToast}
-                          theme={theme}
-                          onThemeChange={handleThemeChange}
-                          palette={palette}
-                          onPaletteChange={handlePaletteChange}
-                          onOpenOnboarding={() => setStage('onboarding_settings')}
-                          onResetClosePref={() => void handleResetClosePref()}
-                        />
-                      )}
+                      <Suspense fallback={<ViewLoadingFallback />}>
+                        {activeTab === 'today' && (
+                          <TodayView
+                            onToast={addToast}
+                            onNavigate={navigateTab}
+                            onRefreshHub={syncHubMetrics}
+                            pendingCount={pendingCount}
+                            queueCount={queueCount}
+                            activeJobs={activeJobs}
+                            recent24h={recent24h}
+                            llmProviderLabel={llmLabel}
+                            llmModel={llmModel}
+                            llmKeySet={llmKeySet}
+                            masterLoaded={masterLoaded}
+                            masterVersion={masterVersion}
+                            relayEnabled={relayEnabled}
+                          />
+                        )}
+                        {activeTab === 'review' && (
+                          <ReviewView
+                            onToast={addToast}
+                            onCountsChange={() => void syncHubMetrics()}
+                            refreshSignal={refreshSignal}
+                            focusPackageId={focusPackageId}
+                            onFocusPackageConsumed={() => setFocusPackageId(null)}
+                          />
+                        )}
+                        {activeTab === 'data' && <DataDashboardView onToast={addToast} theme={theme} />}
+                        {activeTab === 'queue' && <QueueView onToast={addToast} />}
+                        {activeTab === 'insights' && (
+                          <InsightsView
+                            onToast={addToast}
+                            theme={theme}
+                            onQuickAction={(action) => void handleQuickAction(action)}
+                          />
+                        )}
+                        {activeTab === 'inbox' && (
+                          <InboxView
+                            onToast={addToast}
+                            onNavigate={navigateTab}
+                            onUnreadChange={setUnreadCount}
+                          />
+                        )}
+                        {activeTab === 'settings' && (
+                          <SettingsView
+                            onToast={addToast}
+                            theme={theme}
+                            onThemeChange={handleThemeChange}
+                            palette={palette}
+                            onPaletteChange={handlePaletteChange}
+                            onOpenOnboarding={() => setStage('onboarding_settings')}
+                            onResetClosePref={() => void handleResetClosePref()}
+                            onSettingsUpdated={(next) => {
+                              setSettingsSnap(next)
+                              setRefreshSignal((n) => n + 1)
+                            }}
+                          />
+                        )}
+                      </Suspense>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -748,7 +840,15 @@ export function App() {
             open={cmdOpen}
             onClose={() => setCmdOpen(false)}
             onNavigate={navigateTab}
+            onGoHub={openHub}
+            onSelectPackage={(pkgId) => {
+              setFocusPackageId(pkgId)
+              navigateTab('review')
+            }}
             onQuickAction={(action) => void handleQuickAction(action)}
+            theme={theme}
+            onToggleTheme={() => handleThemeChange(theme === 'dark' ? 'light' : 'dark')}
+            onSelectPalette={handlePaletteChange}
           />
 
           {/* Floating Toast Stack */}

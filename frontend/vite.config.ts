@@ -19,7 +19,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
-          pdfjs: ['pdfjs-dist'],
+          motion: ['motion/react'],
           vendor: ['react', 'react-dom', 'lucide-react'],
         },
       },

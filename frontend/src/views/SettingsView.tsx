@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, CheckCircle2, Mail, Plus, Trash2, Sparkles, Cloud, UploadCloud, DownloadCloud } from 'lucide-react'
+import { Save, Cpu, UserCheck, SlidersHorizontal, ShieldCheck, BellRing, Palette, Mail, Cloud } from 'lucide-react'
 import { api, type AppSettingsPayload } from '../lib/api'
 import { cn } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import {
-  PALETTE_OPTIONS,
-  SPLASH_CUSTOM_PRESETS,
   deriveSyncSplashTheme,
   loadSplashThemeConfig,
   saveAndSyncSplashTheme,
@@ -14,6 +12,9 @@ import {
   type StudioPalette,
   type StudioTheme,
 } from '../lib/palettes'
+import { FilterRulesPanel } from './settings/FilterRulesPanel'
+import { RelaySettingsPanel } from './settings/RelaySettingsPanel'
+import { AppearanceSettingsPanel } from './settings/AppearanceSettingsPanel'
 
 interface SettingsViewProps {
   onToast: (text: string, tone?: 'ok' | 'error' | 'info') => void
@@ -23,6 +24,7 @@ interface SettingsViewProps {
   onPaletteChange?: (next: StudioPalette) => void
   onOpenOnboarding?: () => void
   onResetClosePref?: () => void
+  onSettingsUpdated?: (next: AppSettingsPayload) => void
 }
 
 type SettingsSection = 'llm' | 'profile' | 'filter' | 'company' | 'notify' | 'relay' | 'appearance'
@@ -105,6 +107,7 @@ export function SettingsView({
   onPaletteChange,
   onOpenOnboarding,
   onResetClosePref,
+  onSettingsUpdated,
 }: SettingsViewProps) {
   const [data, setData] = useState<AppSettingsPayload | null>(null)
   const [section, setSection] = useState<SettingsSection>('llm')
@@ -202,8 +205,10 @@ export function SettingsView({
       setRelayTtlDays(Number(res.cloud_relay?.ttl_days ?? 7))
       setRelayFallbackEmail(res.cloud_relay?.auto_fallback_to_email !== false)
       setDirty(false)
+      return res
     } catch (err) {
       onToast(err instanceof Error ? err.message : '读取设置失败', 'error')
+      return null
     }
   }, [onToast])
 
@@ -276,7 +281,8 @@ export function SettingsView({
           : '配置已安全保存至本地 YAML 与 .env',
         'ok',
       )
-      await load()
+      const fresh = await load()
+      if (fresh) onSettingsUpdated?.(fresh)
       return true
     } catch (err) {
       onToast(err instanceof Error ? err.message : '保存失败', 'error')
@@ -558,284 +564,23 @@ export function SettingsView({
 
         {/* 3. 筛选规则 */}
         {section === 'filter' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">自定义筛选引擎</h2>
-                <p className="text-[12px] text-[var(--text-secondary)]">实时作用于审阅台队列、全库信号光谱与云端中继筛选</p>
-              </div>
-              <label className="inline-flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cfEnabled}
-                  onChange={(e) => { setCfEnabled(e.target.checked); setDirty(true) }}
-                  className="accent-[var(--accent)]"
-                />
-                启用全局筛选
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">评分融合模式</label>
-                <select
-                  value={cfMode}
-                  onChange={(e) => { setCfMode(e.target.value); setDirty(true) }}
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 text-[12.5px] text-[var(--text-primary)] focus:outline-none"
-                >
-                  <option value="override">仅按自定义规则得分排序</option>
-                  <option value="blend">AI 评分与自定义规则加权融合</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">规则起评基准分</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={cfBaseScore}
-                  onChange={(e) => { setCfBaseScore(Number(e.target.value)); setDirty(true) }}
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11.5px] text-[var(--text-muted)]">最低展示阈值分</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={200}
-                  value={cfMinScore}
-                  onChange={(e) => { setCfMinScore(Number(e.target.value)); setDirty(true) }}
-                  className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Curated Recommended Rules (4 optional starter templates — user decides whether to adopt) */}
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)]">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>推荐参考规则（共 {RECOMMENDED_FILTER_RULES.length} 条 · 由你按需决定是否采用）</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const existingIds = new Set(cfRules.map((r) => r.id))
-                    const toAdd = RECOMMENDED_FILTER_RULES.filter((rec) => !existingIds.has(rec.id))
-                    if (toAdd.length === 0) {
-                      onToast('推荐规则已全部在你的列表中', 'info')
-                      return
-                    }
-                    setCfRules((prev) => [...prev, ...toAdd.map((r) => ({ ...r, values: [...r.values] }))])
-                    setDirty(true)
-                    onToast(`已导入 ${toAdd.length} 条推荐规则，可自由修改分值后保存`, 'ok')
-                  }}
-                  className="cursor-pointer rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:opacity-90"
-                >
-                  全部加入
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {RECOMMENDED_FILTER_RULES.map((rec) => {
-                  const adopted = cfRules.some((r) => r.id === rec.id)
-                  const sign = rec.action === 'subtract' ? `-${rec.score}` : `+${rec.score}`
-                  return (
-                    <div
-                      key={rec.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[12px] font-medium text-[var(--text-primary)]">{rec.name}</span>
-                          <span
-                            className={cn(
-                              'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold',
-                              rec.action === 'subtract'
-                                ? 'bg-[var(--rose-soft)] text-[var(--rose)]'
-                                : 'bg-[var(--emerald-soft)] text-[var(--emerald)]',
-                            )}
-                          >
-                            {sign} 分
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">
-                          关键词：{rec.values.join(' / ')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={adopted}
-                        onClick={() => {
-                          setCfRules((prev) => [...prev, { ...rec, values: [...rec.values] }])
-                          setDirty(true)
-                        }}
-                        className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-45 disabled:cursor-default"
-                      >
-                        {adopted ? '已采用' : '采用'}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Active Editable Rules List */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                  我的自定义规则明细（{cfRules.length} 条）
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setCfRules((prev) => [
-                      ...prev,
-                      {
-                        id: `custom_${Date.now()}`,
-                        name: `自定义规则 ${prev.length + 1}`,
-                        enabled: true,
-                        field: 'any_text',
-                        match_mode: 'multi_any',
-                        values: [],
-                        action: 'add',
-                        score: 15,
-                      },
-                    ])
-                    setDirty(true)
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新增一条规则
-                </Button>
-              </div>
-
-              {cfRules.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-1)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
-                  当前尚未配置任何规则，可点击上方推荐规则「采用」或点「新增一条规则」完全自定义。
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {cfRules.map((rule, idx) => (
-                    <div
-                      key={rule.id || idx}
-                      className={cn(
-                        'rounded-2xl border p-3.5 space-y-2.5 transition-opacity',
-                        rule.enabled
-                          ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface-1)] opacity-60',
-                      )}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`启用规则 ${rule.name}`}
-                          checked={rule.enabled}
-                          onChange={(e) => {
-                            const next = [...cfRules]
-                            next[idx] = { ...rule, enabled: e.target.checked }
-                            setCfRules(next)
-                            setDirty(true)
-                          }}
-                          className="accent-[var(--accent)] cursor-pointer"
-                        />
-                        <input
-                          value={rule.name}
-                          onChange={(e) => {
-                            const next = [...cfRules]
-                            next[idx] = { ...rule, name: e.target.value }
-                            setCfRules(next)
-                            setDirty(true)
-                          }}
-                          placeholder="规则名称"
-                          className="h-8 flex-1 min-w-[140px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                        />
-                        <select
-                          value={rule.field}
-                          onChange={(e) => {
-                            const next = [...cfRules]
-                            next[idx] = { ...rule, field: e.target.value }
-                            setCfRules(next)
-                            setDirty(true)
-                          }}
-                          className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
-                        >
-                          {FIELD_OPTIONS.map((f) => (
-                            <option key={f.value} value={f.value}>{f.label}</option>
-                          ))}
-                        </select>
-                        <select
-                          value={rule.action}
-                          onChange={(e) => {
-                            const next = [...cfRules]
-                            next[idx] = { ...rule, action: e.target.value }
-                            setCfRules(next)
-                            setDirty(true)
-                          }}
-                          className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
-                        >
-                          {ACTION_OPTIONS.map((a) => (
-                            <option key={a.value} value={a.value}>{a.label}</option>
-                          ))}
-                        </select>
-                        {(rule.action === 'add' || rule.action === 'subtract') && (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              min={0}
-                              max={200}
-                              value={rule.score}
-                              onChange={(e) => {
-                                const next = [...cfRules]
-                                next[idx] = { ...rule, score: Number(e.target.value) }
-                                setCfRules(next)
-                                setDirty(true)
-                              }}
-                              className="h-8 w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 font-mono-num text-[12px] text-[var(--text-primary)] focus:outline-none"
-                            />
-                            <span className="text-[11px] text-[var(--text-muted)]">分</span>
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          title="删除此规则"
-                          onClick={() => {
-                            setCfRules((prev) => prev.filter((_, i) => i !== idx))
-                            setDirty(true)
-                          }}
-                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--rose-soft)] hover:text-[var(--rose)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div>
-                        <input
-                          value={rule.values.join(', ')}
-                          onChange={(e) => {
-                            const tokens = e.target.value
-                              .split(/[,，、;；\n]+/)
-                              .map((s) => s.trim())
-                              .filter(Boolean)
-                            const next = [...cfRules]
-                            next[idx] = { ...rule, values: tokens }
-                            setCfRules(next)
-                            setDirty(true)
-                          }}
-                          placeholder="命中关键词（中英文逗号分隔，如：审计, 财务, CPA）"
-                          className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] text-[var(--text-secondary)] focus:border-[var(--accent-border)] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3 text-[11.5px] text-[var(--text-secondary)]">
-              当前规则状态：{cfEnabled ? `已启用（${cfMode === 'override' ? '规则覆盖排序' : '混合加权'}，基准 ${cfBaseScore} 分，展示门槛 ${cfMinScore} 分，生效 ${cfRules.filter((r) => r.enabled).length} 条规则）` : '已关闭（展示全部有效在招岗位）'}
-            </div>
-          </div>
+          <FilterRulesPanel
+            cfEnabled={cfEnabled}
+            setCfEnabled={setCfEnabled}
+            cfMode={cfMode}
+            setCfMode={setCfMode}
+            cfBaseScore={cfBaseScore}
+            setCfBaseScore={setCfBaseScore}
+            cfMinScore={cfMinScore}
+            setCfMinScore={setCfMinScore}
+            cfRules={cfRules}
+            setCfRules={setCfRules}
+            recommendedRules={RECOMMENDED_FILTER_RULES}
+            fieldOptions={FIELD_OPTIONS}
+            actionOptions={ACTION_OPTIONS}
+            setDirty={setDirty}
+            onToast={onToast}
+          />
         )}
 
         {/* 4. 企业背调 */}
@@ -974,458 +719,44 @@ export function SettingsView({
 
         {/* 6. 云端中继（Cloudflare 端到端加密 · 手机异地同步） */}
         {section === 'relay' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">
-                  Cloudflare 零知识端到端加密中继（手机异地审阅）
-                </h2>
-                <p className="text-[12px] text-[var(--text-secondary)]">
-                  本地 AES-GCM 加密后仅上传精简岗位摘要至你的私有 Cloudflare Worker 域名，手机端输入相同账户名与口令即可解密获取岗位并回传审阅指令
-                </p>
-              </div>
-              <Badge tone={relayEnabled ? 'pass' : 'neutral'}>
-                {relayEnabled ? '加密中继已开启' : '未开启'}
-              </Badge>
-            </div>
-
-            <label className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-3 cursor-pointer">
-              <div>
-                <div className="text-[13px] font-semibold text-[var(--text-primary)]">启用端到端加密云中继</div>
-                <div className="text-[11.5px] text-[var(--text-secondary)]">
-                  开启后可在「今日脉络」或下方按钮一键将待审岗位加密同步至手机端
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={relayEnabled}
-                onChange={(e) => {
-                  setRelayEnabled(e.target.checked)
-                  setDirty(true)
-                }}
-                className="h-4 w-4 accent-[var(--accent)]"
-              />
-            </label>
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <label className="space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--text-primary)]">中继服务模式</span>
-                <select
-                  value={relayProvider}
-                  onChange={(e) => {
-                    setRelayProvider(e.target.value)
-                    setDirty(true)
-                  }}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                >
-                  <option value="cloudflare_worker">Cloudflare Workers 私有中继（推荐）</option>
-                  <option value="local_stub">本机回环测试模式（local_stub）</option>
-                </select>
-              </label>
-
-              <label className="space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--text-primary)]">云端密文自动销毁天数（TTL）</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={relayTtlDays}
-                  onChange={(e) => {
-                    setRelayTtlDays(Number(e.target.value) || 7)
-                    setDirty(true)
-                  }}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </label>
-
-              <label className="space-y-1 text-[12px] sm:col-span-2">
-                <span className="font-medium text-[var(--text-primary)]">Cloudflare 指定域名（Endpoint URL）</span>
-                <input
-                  type="url"
-                  value={relayEndpoint}
-                  placeholder="例如：https://your-relay.workers.dev"
-                  onChange={(e) => {
-                    setRelayEndpoint(e.target.value)
-                    setDirty(true)
-                  }}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </label>
-
-              <label className="space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--text-primary)]">登录账户名 / 配对 ID（Pairing ID）</span>
-                <input
-                  type="text"
-                  value={relayPairingId}
-                  placeholder="电脑端与手机端填写一致的独立账户名"
-                  onChange={(e) => {
-                    setRelayPairingId(e.target.value)
-                    setDirty(true)
-                  }}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-                <span className="block text-[10.5px] text-[var(--text-muted)]">
-                  账户名全网独立唯一：首次绑定后不可被其他密码重复使用，保存时自动校验。
-                </span>
-              </label>
-
-              <label className="space-y-1 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-[var(--text-primary)]">端到端加密密码（仅存本机 .env）</span>
-                  {data?.cloud_relay?.relay_secret_set && (
-                    <span className="font-mono text-[10.5px] text-emerald-600 dark:text-emerald-400">
-                      已设置 {data.cloud_relay.relay_secret_masked}
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="password"
-                  value={relaySecretInput}
-                  placeholder={data?.cloud_relay?.relay_secret_set ? '留空保持原密码，输入则更新' : '输入强密码（手机端需填相同密码解密）'}
-                  onChange={(e) => {
-                    setRelaySecretInput(e.target.value)
-                    setDirty(true)
-                  }}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </label>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={relayFallbackEmail}
-                onChange={(e) => {
-                  setRelayFallbackEmail(e.target.checked)
-                  setDirty(true)
-                }}
-                className="accent-[var(--accent)]"
-              />
-              云端中继不可达时自动回退为邮件简报提醒
-            </label>
-
-            <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-3.5">
-              <Button
-                variant="signal"
-                size="sm"
-                disabled={relayBusy !== null}
-                onClick={async () => {
-                  if (dirty) {
-                    const ok = await handleSave()
-                    if (!ok) return
-                  }
-                  setRelayBusy('push')
-                  try {
-                    const res = await api.pushRelay(20)
-                    if (res.error) {
-                      onToast(res.error, 'error')
-                    } else {
-                      onToast(`已加密推送 ${res.pushed_count ?? 0} 份待审岗位至云端中继`, 'ok')
-                    }
-                  } catch (err) {
-                    onToast(err instanceof Error ? err.message : '推送云端中继失败', 'error')
-                  } finally {
-                    setRelayBusy(null)
-                  }
-                }}
-              >
-                <UploadCloud className="h-3.5 w-3.5" />
-                {relayBusy === 'push' ? '加密推送中...' : '立即加密推送至云端'}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={relayBusy !== null}
-                onClick={async () => {
-                  setRelayBusy('pull')
-                  try {
-                    const res = await api.pullRelay()
-                    if (res.error) {
-                      onToast(res.error, 'error')
-                    } else {
-                      onToast(`已拉取并应用 ${res.applied_count ?? 0} 条手机端审阅决策`, 'ok')
-                    }
-                  } catch (err) {
-                    onToast(err instanceof Error ? err.message : '拉取手机端指令失败', 'error')
-                  } finally {
-                    setRelayBusy(null)
-                  }
-                }}
-              >
-                <DownloadCloud className="h-3.5 w-3.5" />
-                {relayBusy === 'pull' ? '拉取中...' : '拉取手机端审阅结果'}
-              </Button>
-            </div>
-          </div>
+          <RelaySettingsPanel
+            data={data}
+            relayEnabled={relayEnabled}
+            setRelayEnabled={setRelayEnabled}
+            relayProvider={relayProvider}
+            setRelayProvider={setRelayProvider}
+            relayEndpoint={relayEndpoint}
+            setRelayEndpoint={setRelayEndpoint}
+            relayPairingId={relayPairingId}
+            setRelayPairingId={setRelayPairingId}
+            relaySecretInput={relaySecretInput}
+            setRelaySecretInput={setRelaySecretInput}
+            relayTtlDays={relayTtlDays}
+            setRelayTtlDays={setRelayTtlDays}
+            relayFallbackEmail={relayFallbackEmail}
+            setRelayFallbackEmail={setRelayFallbackEmail}
+            relayBusy={relayBusy}
+            setRelayBusy={setRelayBusy}
+            dirty={dirty}
+            setDirty={setDirty}
+            handleSave={handleSave}
+            onToast={onToast}
+          />
         )}
 
         {/* 7. 外观主题 */}
         {section === 'appearance' && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">空间毛玻璃明暗极性与配色矩阵</h2>
-              <p className="text-[12px] text-[var(--text-secondary)]">
-                支持深浅双极性 × 4 套高对比克制色板实时折射切换，立即持久化至本地偏好
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <button
-                type="button"
-                onClick={() => onThemeChange('light')}
-                className={cn(
-                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#EEF4FB] text-[#0F172A]',
-                  theme === 'light' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-slate-300',
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[14px] font-semibold">浅色制图空间</span>
-                  {theme === 'light' && <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" />}
-                </div>
-                <p className="mt-1 text-[11.5px] text-[#475569]">透亮 3 阶磨砂玻璃 + 顶部 1px 镜面内高光</p>
-                <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white/85 p-2.5">
-                  <span className="h-2.5 w-10 rounded-full bg-[#1E5FE8]" />
-                  <span className="h-2.5 w-6 rounded-full bg-[#161B24]" />
-                  <span className="h-2.5 w-4 rounded-full bg-[#FF8A00]" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onThemeChange('dark')}
-                className={cn(
-                  'rounded-2xl border p-4 text-left cursor-pointer bg-[#0B101B] text-[#F1F5F9]',
-                  theme === 'dark' ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30' : 'border-white/15',
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[14px] font-semibold">深色矿石空间</span>
-                  {theme === 'dark' && <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" />}
-                </div>
-                <p className="mt-1 text-[11.5px] text-[#94A3B8]">沉稳深邃石墨玻璃 + 柔和光场折射景深</p>
-                <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-[#141B2B] p-2.5">
-                  <span className="h-2.5 w-10 rounded-full bg-[#4F8BFF]" />
-                  <span className="h-2.5 w-6 rounded-full bg-[#10B981]" />
-                  <span className="h-2.5 w-4 rounded-full bg-[#FF9F2E]" />
-                </div>
-              </button>
-            </div>
-
-            {onPaletteChange && (
-              <div className="space-y-2.5">
-                <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">空间色系搭配方案</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {PALETTE_OPTIONS.map((opt) => {
-                    const active = palette === opt.id
-                    const dots = theme === 'dark' ? opt.swatchesDark : opt.swatchesLight
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onPaletteChange(opt.id)}
-                        className={cn(
-                          'flex items-center justify-between rounded-2xl border px-4 py-3 text-left cursor-pointer transition-colors',
-                          active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/30'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface-1)] hover:border-[var(--border-strong)]',
-                        )}
-                      >
-                        <div className="min-w-0 pr-3">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{opt.name}</span>
-                            {active && <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />}
-                          </div>
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">{opt.subtitle}</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
-                          {dots.map((hex, idx) => (
-                            <span
-                              key={idx}
-                              className="h-3 w-3 rounded-full ring-1 ring-black/10"
-                              style={{ backgroundColor: hex }}
-                            />
-                          ))}
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 开屏动画（方案 C）背景颜色配置 */}
-            <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                    开屏动画背景配色（方案 C · 瑞士极简光感）
-                  </h3>
-                  <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
-                    下次启动桌面端时生效，支持与当前外观主题联动或自主搭配颜色
-                  </p>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] select-none">
-                  <input
-                    type="checkbox"
-                    checked={splashCfg.mode === 'sync'}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        updateSplashCfg(deriveSyncSplashTheme(theme, palette), '开屏背景已设为与软件内部外观配色一致')
-                      } else {
-                        updateSplashCfg(
-                          { ...splashCfg, mode: 'custom' },
-                          '已切换为自主搭配开屏背景颜色',
-                        )
-                      }
-                    }}
-                    className="h-3.5 w-3.5 accent-[var(--accent)]"
-                  />
-                  <span>与软件内部配色保持一致</span>
-                </label>
-              </div>
-
-              {/* 实时迷你开屏预览 */}
-              <div
-                className="relative flex items-center justify-between overflow-hidden rounded-xl border border-[var(--border-subtle)] px-5 py-4"
-                style={{
-                  background: `radial-gradient(circle at 40% 35%, ${splashCfg.bgStart} 0%, ${splashCfg.bgEnd} 100%)`,
-                  color: splashCfg.textMode === 'light' ? '#F8FAFC' : '#0F172A',
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#121317] text-[13px] font-black text-white shadow-sm">
-                    N<span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#FF5E1A]" />
-                  </div>
-                  <div>
-                    <div className="text-[14px] font-bold tracking-wider">下一站 · NextStop</div>
-                    <div
-                      className="text-[10.5px]"
-                      style={{ color: splashCfg.textMode === 'light' ? '#94A3B8' : '#64748B' }}
-                    >
-                      100% 本地 SQLite 隐私优先 · 方案 C 开屏预览
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className="rounded-full px-2.5 py-1 text-[10.5px] font-medium"
-                  style={{
-                    backgroundColor: splashCfg.textMode === 'light' ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.06)',
-                  }}
-                >
-                  {splashCfg.mode === 'sync' ? '已自动同步当前主题' : '自定义配色'}
-                </span>
-                <div
-                  className="absolute inset-x-0 bottom-0 h-[3px]"
-                  style={{ background: `linear-gradient(90deg, ${splashCfg.accent}, #FF5E1A)` }}
-                />
-              </div>
-
-              {/* 仅当未勾选“与软件内部配色一致”时，显示第二种自主配色配置 */}
-              {splashCfg.mode === 'custom' && (
-                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">推荐搭配：</span>
-                    {SPLASH_CUSTOM_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() =>
-                          updateSplashCfg(
-                            {
-                              mode: 'custom',
-                              bgStart: preset.bgStart,
-                              bgEnd: preset.bgEnd,
-                              accent: preset.accent,
-                              textMode: preset.textMode,
-                            },
-                            `已应用开屏配色「${preset.name}」`,
-                          )
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2.5 py-1 text-[11.5px] text-[var(--text-primary)] hover:border-[var(--accent-border)]"
-                      >
-                        <span
-                          className="h-3 w-3 rounded-full ring-1 ring-black/15"
-                          style={{ background: `linear-gradient(135deg, ${preset.bgStart}, ${preset.bgEnd})` }}
-                        />
-                        {preset.name}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
-                      <span>中心背景色</span>
-                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
-                        <input
-                          type="color"
-                          value={splashCfg.bgStart}
-                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', bgStart: e.target.value })}
-                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
-                        />
-                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.bgStart}</span>
-                      </div>
-                    </label>
-                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
-                      <span>边缘渐变色</span>
-                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
-                        <input
-                          type="color"
-                          value={splashCfg.bgEnd}
-                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', bgEnd: e.target.value })}
-                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
-                        />
-                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.bgEnd}</span>
-                      </div>
-                    </label>
-                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
-                      <span>光条点缀色</span>
-                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 py-1">
-                        <input
-                          type="color"
-                          value={splashCfg.accent}
-                          onChange={(e) => updateSplashCfg({ ...splashCfg, mode: 'custom', accent: e.target.value })}
-                          className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
-                        />
-                        <span className="font-mono text-[11px] text-[var(--text-primary)]">{splashCfg.accent}</span>
-                      </div>
-                    </label>
-                    <label className="flex flex-col gap-1 text-[11.5px] text-[var(--text-secondary)]">
-                      <span>文字对比极性</span>
-                      <select
-                        value={splashCfg.textMode}
-                        onChange={(e) =>
-                          updateSplashCfg({
-                            ...splashCfg,
-                            mode: 'custom',
-                            textMode: e.target.value === 'light' ? 'light' : 'dark',
-                          })
-                        }
-                        className="h-[30px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2 text-[11.5px] text-[var(--text-primary)] outline-none"
-                      >
-                        <option value="dark">深色文字（浅背景）</option>
-                        <option value="light">浅色文字（深背景）</option>
-                      </select>
-                    </label>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {(onOpenOnboarding || onResetClosePref) && (
-              <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-3">
-                {onOpenOnboarding && (
-                  <Button variant="ghost" size="sm" onClick={onOpenOnboarding}>
-                    重新体验初始化欢迎引导
-                  </Button>
-                )}
-                {onResetClosePref && (
-                  <Button variant="ghost" size="sm" onClick={onResetClosePref}>
-                    重置关闭窗口时托盘/退出询问
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
+          <AppearanceSettingsPanel
+            theme={theme}
+            onThemeChange={onThemeChange}
+            palette={palette}
+            onPaletteChange={onPaletteChange}
+            splashCfg={splashCfg}
+            updateSplashCfg={updateSplashCfg}
+            onOpenOnboarding={onOpenOnboarding}
+            onResetClosePref={onResetClosePref}
+            onToast={onToast}
+          />
         )}
       </section>
 
