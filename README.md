@@ -107,8 +107,8 @@
 
 - 环境要求：**Python 3.12+**、**Node.js 20+**
 ```bash
-git clone https://github.com/LI-11230930/Job-auto.git
-cd Job-auto
+git clone https://github.com/LI-11230930/Nexstep.git
+cd Nexstep
 ```
 Windows 本机开发调试需先构建前端静态资源（`cd frontend && npm ci && npm run build`），随后可通过 `python -m job_agent.cli up --app` 或 `cd desktop && npm start` 启动桌面端；如需本地重新打包完整独立 `.exe`，可执行：
 ```bash

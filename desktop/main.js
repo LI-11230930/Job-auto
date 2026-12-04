@@ -329,11 +329,11 @@ function compareSemver(a, b) {
 function checkGitHubLatestRelease() {
   return new Promise((resolve) => {
     const req = https.request(
-      'https://api.github.com/repos/LI-11230930/Job-auto/releases/latest',
+      'https://api.github.com/repos/LI-11230930/Nexstep/releases/latest',
       {
         method: 'GET',
         timeout: 5500,
-        headers: { 'User-Agent': 'NextStop-Desktop-Updater' },
+        headers: { 'User-Agent': 'Nexstep-Desktop-Updater' },
       },
       (res) => {
         let raw = '';
@@ -354,7 +354,7 @@ function checkGitHubLatestRelease() {
               has_update: hasUpdate,
               installer_name: setupAsset ? setupAsset.name : null,
               installer_url: setupAsset ? setupAsset.browser_download_url : null,
-              html_url: parsed.html_url || 'https://github.com/LI-11230930/Job-auto/releases',
+              html_url: parsed.html_url || 'https://github.com/LI-11230930/Nexstep/releases',
             });
           } catch {
             resolve({ ok: false, current_version: app.getVersion(), error: 'parse_error' });
@@ -502,7 +502,7 @@ function buildLoadingHtml(errorMessage = '') {
     <html lang="zh-CN">
       <body style="font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
         <div style="text-align:center;max-width:460px;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;">
-          <h2 style="margin:0 0 10px 0;">下一站 · NextStop 求职智能体</h2>
+          <h2 style="margin:0 0 10px 0;">下一站 · Nexstep 求职智能体</h2>
           ${detail}
         </div>
       </body>
@@ -537,7 +537,7 @@ function createTray() {
   if (tray) return;
   const icon = loadAppIcon();
   tray = new Tray(icon);
-  tray.setToolTip('下一站 · NextStop 求职智能体');
+  tray.setToolTip('下一站 · Nexstep 求职智能体');
   const menu = Menu.buildFromTemplate([
     { label: '打开 下一站', click: () => showWindow('/review') },
     { label: '查看消息通知中心', click: () => showWindow('/review#inbox') },
@@ -585,7 +585,7 @@ async function pollNotifications() {
     const data = JSON.parse(res.body || '{}');
     const unread = Number(data.unread_count || 0);
     if (tray) {
-      tray.setToolTip(unread > 0 ? `下一站（${unread} 条新求职提醒）` : '下一站 · NextStop 求职智能体');
+      tray.setToolTip(unread > 0 ? `Nexstep（${unread} 条新求职提醒）` : '下一站 · Nexstep 求职智能体');
     }
     const items = Array.isArray(data.items) ? data.items : [];
     syncOptimisticCache();
@@ -662,7 +662,7 @@ async function createWindow(initialPath = '/review') {
       frame: false,
       resizable: false,
       backgroundColor: splashTheme.bgStart || '#F8FAFC',
-      title: '下一站 · NextStop',
+      title: '下一站 · Nexstep',
       icon,
       autoHideMenuBar: true,
       webPreferences: {
@@ -690,7 +690,7 @@ async function createWindow(initialPath = '/review') {
     show: !hasSplash,
     frame: false,
     backgroundColor: splashTheme.bgStart || '#F8FAFC',
-    title: '下一站 · NextStop',
+    title: '下一站 · Nexstep',
     icon,
     autoHideMenuBar: true,
     webPreferences: {

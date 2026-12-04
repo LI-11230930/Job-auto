@@ -331,7 +331,7 @@ export function App() {
               addToast('暂未检测到已发布的 GitHub Release，可稍后重试', 'info')
             }
           } else {
-            window.open('https://github.com/LI-11230930/Job-auto/releases', '_blank', 'noopener,noreferrer')
+            window.open('https://github.com/LI-11230930/Nexstep/releases', '_blank', 'noopener,noreferrer')
           }
           return
         } else if (action === 'batch_check') {

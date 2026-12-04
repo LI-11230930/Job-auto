@@ -1,4 +1,4 @@
-"""Standalone campus recruitment adapters migrated directly into NextStop.
+"""Standalone campus recruitment adapters migrated directly into Nexstep.
 
 Includes:
 - TencentCareersPublicAdapter (careers.tencent.com)

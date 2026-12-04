@@ -376,7 +376,7 @@ describe('Job-auto Frontend Workbench', () => {
         llmModel="gemini-3.8-flash"
       />,
     )
-    expect(screen.getByText('下一站 · NextStop')).toBeInTheDocument()
+    expect(screen.getByText('下一站 · Nexstep')).toBeInTheDocument()
     fireEvent.click(screen.getByText('人工审阅台'))
     expect(onSelect).toHaveBeenCalledWith('review')
   })

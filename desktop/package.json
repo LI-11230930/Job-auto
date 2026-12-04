@@ -1,7 +1,7 @@
 {
   "name": "job-auto-desktop",
   "version": "1.0.0",
-  "description": "下一站 (NextStop) Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
+  "description": "下一站 · Nexstep Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -13,8 +13,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.jobauto.desktop",
-    "productName": "下一站",
+    "appId": "com.nexstep.desktop",
+    "productName": "Nexstep",
     "asar": true,
     "compression": "maximum",
     "electronLanguages": [
@@ -25,7 +25,7 @@
       {
         "provider": "github",
         "owner": "LI-11230930",
-        "repo": "Job-auto"
+        "repo": "Nexstep"
       }
     ],
     "directories": {

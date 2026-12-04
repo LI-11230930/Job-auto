@@ -109,7 +109,7 @@ function renderMobileHtml() {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#DFEAFA" id="metaThemeColor" />
-  <title>下一站 · NextStop — 零知识加密审阅端</title>
+  <title>下一站 · Nexstep — 零知识加密审阅端</title>
   <style>
     :root {
       --bg-sky-inner: #DFEAFA;
@@ -487,7 +487,7 @@ function renderMobileHtml() {
         </svg>
         <div>
           <div class="brand-title">
-            <span>下一站 · NextStop</span>
+            <span>下一站 · Nexstep</span>
             <span class="brand-tag">E2EE Relay</span>
           </div>
           <div class="brand-sub">零知识端到端加密审阅端 · 仅本地内存解密</div>

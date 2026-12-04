@@ -87,7 +87,7 @@ jobs:
       - name: Upload workflow build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nextstop-windows-installers
+          name: nexstep-windows-installers
           path: |
             desktop/dist/*.exe
             desktop/dist/SHA256SUMS.txt

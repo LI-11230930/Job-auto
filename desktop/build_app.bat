@@ -9,7 +9,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [NextStop Desktop] Step 1/3: Building latest frontend bundle...
+echo [Nexstep Desktop] Step 1/3: Building latest frontend bundle...
 pushd "..\frontend"
 if not exist "node_modules" (
     call npm ci --registry=https://registry.npmmirror.com
@@ -24,7 +24,7 @@ if errorlevel 1 (
 popd
 
 if exist "node_modules\electron\dist\electron.exe" goto :run_backend
-echo [NextStop Desktop] Installing Electron and electron-builder...
+echo [Nexstep Desktop] Installing Electron and electron-builder...
 set "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/"
 call npm install --registry=https://registry.npmmirror.com
 if errorlevel 1 (
@@ -35,7 +35,7 @@ if errorlevel 1 (
 
 :run_backend
 if exist "..\.venv\Scripts\python.exe" (
-    echo [NextStop Desktop] Step 2/3: Bundling standalone Python backend executable...
+    echo [Nexstep Desktop] Step 2/3: Bundling standalone Python backend executable...
     "..\.venv\Scripts\python.exe" build_backend.py
     if errorlevel 1 (
         echo [Error] Backend executable build failed.
@@ -44,7 +44,7 @@ if exist "..\.venv\Scripts\python.exe" (
     )
 )
 
-echo [NextStop Desktop] Step 3/3: Packaging Windows NSIS installer and Portable EXE in desktop\dist...
+echo [Nexstep Desktop] Step 3/3: Packaging Windows NSIS installer and Portable EXE in desktop\dist...
 call npm run build
 set "EXIT_CODE=%errorlevel%"
 popd

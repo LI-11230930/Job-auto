@@ -96,7 +96,7 @@ _KNOWN_ATS_TERMS: tuple[str, ...] = (
 
 _SKILL_ENHANCEMENT_ADDENDUM = """
 
-## 内置简历强化技能规范（NextStop Resume Skill · 全模型通用增强层）
+## 内置简历强化技能规范（Nexstep Resume Skill · 全模型通用增强层）
 无论底层调用何种大模型 API，均须严格执行以下 4 项强化策略：
 1. **Google XYZ / STAR 句式重构**：每条入选经历尽量按「`【精准主题标签】` + 核心动作/工具（Z）+ 面向业务目标（X）+ 原文客观量化/交付结果（Y）」组织，避免流水账与空洞形容词；严禁编造任何原文不存在的数字或工具。
 2. **ATS 关键词精准对齐**：优先吸纳输入 `ats_analysis.must_have` 与 `ats_analysis.nice_to_have` 中、且候选人 Master 档案**真实具备**的专业术语（例如将口语化的“做表格核对”自然对齐为 JD 中的“台账核对/数据透视核查”）。
@@ -197,8 +197,8 @@ def rank_skills_for_jd(skills: list[SkillItem], jd_text: str, title: str = "") -
 
 
 def build_skill_enhanced_asset(base_asset: PromptAsset) -> PromptAsset:
-    """Wrap any base PromptAsset with NextStop's universal Resume Enhancement Skill directives."""
-    if "NextStop Resume Skill" in base_asset.system_instruction:
+    """Wrap any base PromptAsset with Nexstep's universal Resume Enhancement Skill directives."""
+    if "Nexstep Resume Skill" in base_asset.system_instruction:
         return base_asset
     return PromptAsset(
         task=base_asset.task,
@@ -222,7 +222,7 @@ _SINGLE_BULLET_POLISH_ASSET = PromptAsset(
     recommended_model="gemini-3.8-flash",
     temperature=0.15,
     system_instruction=(
-        "你是严谨的求职简历润色专家（NextStop Resume Skill）。"
+        "你是严谨的求职简历润色专家（Nexstep Resume Skill）。"
         "请根据目标岗位 JD 与 ATS 关键词，按 Google XYZ / STAR 原则润色单条简历经历要点，"
         "使其更专业、精炼、直击招聘官 6 秒首屏关注点。\n"
         "绝对红线：\n"

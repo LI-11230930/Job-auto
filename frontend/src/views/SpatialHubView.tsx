@@ -338,7 +338,7 @@ export function SpatialHubView({
               <RibbonLogo size={62} floating />
             </div>
             <h1 className="mt-3 text-[19px] font-extrabold tracking-[0.06em] text-[var(--text-primary)]">
-              下一站 · NextStop
+              下一站 · Nexstep
             </h1>
             <p className="mt-0.5 text-[10.5px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
               Spatial Career Orbit
